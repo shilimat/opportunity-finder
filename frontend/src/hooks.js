@@ -33,6 +33,13 @@ export function useTheme() {
   return [theme, toggle]
 }
 
+/** The name of the browser tab, so tabs, history and bookmarks can be told apart. */
+export function useTitle(text) {
+  useEffect(() => {
+    document.title = text ? `${text} · Opportunity Finder` : 'Opportunity Finder'
+  }, [text])
+}
+
 /** The profile, saved automatically shortly after each change. */
 export function useProfile(onSaved) {
   const [profile, setProfile] = useState(null)
@@ -45,6 +52,22 @@ export function useProfile(onSaved) {
   const timer = useRef()
   const latest = useRef()
   const queue = useRef(Promise.resolve())
+  const unsaved = useRef(null) // still waiting for the delay below
+
+  useEffect(() => {
+    // Someone who changes something and leaves at once shouldn't lose it.
+    function saveNow() {
+      if (!unsaved.current) return
+      clearTimeout(timer.current)
+      putProfile(unsaved.current, true).catch(() => {})
+      unsaved.current = null
+    }
+    window.addEventListener('pagehide', saveNow)
+    return () => {
+      window.removeEventListener('pagehide', saveNow)
+      saveNow()
+    }
+  }, [])
 
   useEffect(() => {
     let current = true
@@ -77,8 +100,10 @@ export function useProfile(onSaved) {
     setProfile(next)
     setStatus('saving')
     latest.current = next
+    unsaved.current = next
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
+      unsaved.current = null
       // One at a time, so an older save can never land after a newer one.
       queue.current = queue.current.then(async () => {
         try {

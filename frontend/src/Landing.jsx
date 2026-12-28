@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getShowcase } from './api'
 import { Brand, Choice, Picker } from './controls'
 import { KINDS, STAGES } from './format'
+import { useTitle } from './hooks'
 import { clearPicked, setPicked } from './picked'
 import { Deadline, Glyph, Tile } from './Pass'
 
@@ -117,6 +118,7 @@ const STEPS = [
 
 export default function Landing({ themeState: [theme, toggleTheme] }) {
   const dark = theme === 'dark'
+  useTitle('')
   useEffect(clearPicked, []) // back here without signing in
   return (
     <div className="landing">

@@ -378,6 +378,9 @@
 .quick b { display: block; font-size: 30px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .quick b + span { display: block; margin-top: 5px; color: var(--muted-foreground); font-size: 15px; font-weight: 400; line-height: 1.25; }
 .quick[data-state='on'], .choice-card[data-state='on'] { background: var(--picked); box-shadow: 0 0 0 2px var(--brand), var(--lift); }
+/* Their shadows hide the usual ring. */
+.quick:focus-visible, .choice-card:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+.deep .quick:focus-visible { outline-color: currentColor; }
 .choice-card { border-radius: 18px; box-shadow: 0 0 0 1px var(--edge), var(--lift); }
 
 /* The main button has a lit top edge and its own colored shadow. */
@@ -391,6 +394,12 @@
   .quick b { font-size: 22px; }
   .quick b + span { font-size: 13px; }
   .quick-on { top: 8px; right: 8px; }
+}
+
+/* Room for three-digit counts on a phone. */
+@media (max-width: 420px) {
+  .preview dl { gap: 4px; font-size: 14px; }
+  .preview dl > div { gap: 4px; }
 }
 
 /* Landing page */

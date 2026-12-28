@@ -99,7 +99,13 @@ def sign_up(body: SignUp, response: Response, accounts: AccountsDep) -> None:
 
 @router.post("/sign-in", status_code=204)
 def sign_in(body: SignIn, response: Response, accounts: AccountsDep) -> None:
-    _sign_in(response, accounts, accounts.check(body.email, body.password))
+    try:
+        user_id = accounts.check(body.email, body.password)
+    except AccountError as e:
+        if e.status == 401 and google.enabled():
+            raise AccountError(f"{e} If you joined with Google, use that button.", 401) from e
+        raise
+    _sign_in(response, accounts, user_id)
 
 
 @router.post("/sign-out", status_code=204)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CompassIcon, GearSixIcon, GlobeHemisphereWestIcon, MagnifyingGlassIcon, MoonIcon, SignOutIcon, SunIcon, TicketIcon, UserCircleIcon } from '@phosphor-icons/react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,8 @@ const go = (path) => { window.location.hash = `#/${path}` }
 
 function Finder({ matches }) {
   const [open, setOpen] = useState(false)
+  const button = useRef(null)
+  const picked = useRef(false)
   useEffect(() => {
     const onKey = (e) => {
       if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey)) return
@@ -31,16 +33,24 @@ function Finder({ matches }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const pick = (path) => { setOpen(false); go(path) }
+  const pick = (path) => { picked.current = true; setOpen(false); go(path) }
+  function onClosed(e) {
+    // Closed without picking: back to the button. Otherwise the new page decides.
+    if (!picked.current) {
+      e.preventDefault()
+      button.current.focus()
+    }
+    picked.current = false
+  }
   const listed = matches.filter((m) => !m.excluded && m.fit !== 'weak' && m.opportunity.stage !== 'dismissed')
   return (
     <>
-      <Button type="button" variant="outline" className="text-muted-foreground max-lg:size-9 max-lg:px-0 lg:w-52 lg:justify-start" aria-label="Find anything" onClick={() => setOpen(true)}>
+      <Button ref={button} type="button" variant="outline" className="text-muted-foreground max-lg:size-9 max-lg:px-0 lg:w-52 lg:justify-start" onClick={() => setOpen(true)}>
         <MagnifyingGlassIcon weight="bold" />
-        <span className="max-lg:hidden">Find anything</span>
-        <kbd className="ml-auto font-sans text-xs max-lg:hidden">Ctrl K</kbd>
+        <span className="max-lg:sr-only">Find anything</span>
+        <kbd aria-hidden="true" className="ml-auto font-sans text-xs max-lg:hidden">Ctrl K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Find anything" description="Search your matches and pages" className="sm:max-w-lg">
+      <CommandDialog open={open} onOpenChange={setOpen} onCloseAutoFocus={onClosed} title="Find anything" description="Search your matches and pages" className="sm:max-w-lg">
         <Command filter={hasWords}>
           <CommandInput placeholder="Search matches and pages" />
           <CommandList>

@@ -5,7 +5,7 @@ import Applications from './Applications'
 import ForYou from './ForYou'
 import { plural, STAGES } from './format'
 import Header from './Header'
-import { useProfile, useRoute } from './hooks'
+import { useProfile, useRoute, useTitle } from './hooks'
 import OpportunityPage from './OpportunityPage'
 import Settings from './Settings'
 import Setup from './Setup'
@@ -19,6 +19,9 @@ function notify({ text, error, undo }) {
   if (error) toast.error(text, { id: 'app', duration: Infinity, closeButton: true, action: undefined })
   else toast(text, { id: 'app', duration: 6000, closeButton: false, action: undo && { label: 'Undo', onClick: undo } })
 }
+const TITLES = { '': 'For you', applications: 'My applications', settings: 'Settings' }
+// Addresses that belong to signed-out pages lead to the matches once someone is signed in.
+const HOME = ['', 'sign-in', 'sign-up', 'listing', 'opportunity']
 const BACK_TO = { applications: 'my applications', settings: 'settings' }
 const fail = (e) => notify({ text: e.message, error: true })
 
@@ -186,12 +189,27 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
         />
       )
     }
+    if (!HOME.includes(basePage)) {
+      return (
+        <main className="page empty">
+          <h1>Page not found</h1>
+          <p className="muted">There is nothing at this address.</p>
+          <Button asChild variant="outline"><a href="#/">See your matches</a></Button>
+        </main>
+      )
+    }
     return <ForYou matches={matches} country={profile.country} incomplete={!profile.degree || profile.years === null} onStage={setStage} checking={checking} onCheck={check} />
   }
 
   const ready = Boolean(profile?.onboarded && preview && matches && catalog)
   const match = ready && isOpportunity && matches.find((m) => m.opportunity.id === Number(detail))
   const missing = ready && isOpportunity && !match
+  useTitle(
+    match ? match.opportunity.title
+    : missing ? 'Opportunity not found'
+    : profile && !profile.onboarded ? 'Set up your profile'
+    : TITLES[HOME.includes(basePage) ? '' : basePage] ?? 'Page not found',
+  )
   return (
     <TooltipProvider>
       <Header page={basePage} matches={matches} user={user} ready={ready} theme={theme} onTheme={toggleTheme} onSignOut={leave} />

@@ -199,3 +199,15 @@ def test_google_off(client, monkeypatch):
 def test_sites_on_the_private_network_are_refused(url):
     with pytest.raises(scraping.SourceError, match="private"):
         scraping.fetch(url)
+
+
+def test_wrong_password_mentions_google_only_when_it_is_set_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "db_path", tmp_path / "g.db")
+    monkeypatch.setattr(settings, "google_client_id", "")
+    body = {"email": "nobody@example.com", "password": "wrong horse"}
+    with TestClient(app) as c:
+        assert c.post("/api/auth/sign-in", json=body).json()["detail"] == "Wrong email or password."
+        monkeypatch.setattr(settings, "google_client_id", "id")
+        monkeypatch.setattr(settings, "google_client_secret", "secret")
+        answer = c.post("/api/auth/sign-in", json=body)
+        assert answer.status_code == 401 and "Google" in answer.json()["detail"]

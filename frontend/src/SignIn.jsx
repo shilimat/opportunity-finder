@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Brand } from './controls'
 import { signIn, signUp } from './api'
+import { useTitle } from './hooks'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -27,6 +28,8 @@ export default function SignIn({ startNew, google, keepsData, picked, onDone }) 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
+  useTitle(isNew ? 'Create your account' : 'Sign in')
   // Google sends people back here with ?google=problem
   const [error, setError] = useState(
     () => GOOGLE_PROBLEMS[new URLSearchParams(window.location.search).get('google')] ?? '',
@@ -62,15 +65,12 @@ export default function SignIn({ startNew, google, keepsData, picked, onDone }) 
       )}
       {keepsData && <p className="muted">Your current profile and saved opportunities will move into this account.</p>}
 
-      {google ? (
-        <Button asChild variant="outline"><a href="/api/auth/google"><GoogleLogo />Continue with Google</a></Button>
-      ) : (
+      {google && (
         <>
-          <Button type="button" variant="outline" disabled><GoogleLogo />Continue with Google</Button>
-          <p className="muted small">Not set up yet. The README explains how to turn it on.</p>
+          <Button asChild variant="outline"><a href="/api/auth/google"><GoogleLogo />Continue with Google</a></Button>
+          <p className="or muted small">or</p>
         </>
       )}
-      <p className="or muted small">or</p>
 
       <form onSubmit={submit}>
         <label>
@@ -96,6 +96,18 @@ export default function SignIn({ startNew, google, keepsData, picked, onDone }) 
           {busy ? 'One moment…' : isNew ? 'Create account' : 'Sign in'}
         </Button>
       </form>
+
+      {!isNew && (
+        <div>
+          <button type="button" className="link" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>Forgot your password?</button>
+          {forgot && (
+            <p className="muted small mt-1">
+              This app doesn’t send emails. Ask the person who runs it to set a new password for you. If that’s you, the
+              README shows how, under Accounts.
+            </p>
+          )}
+        </div>
+      )}
 
       <p className="muted">
         {isNew ? 'Already have an account?' : 'New here?'}{' '}

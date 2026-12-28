@@ -100,7 +100,7 @@ class Accounts:
         user = self._find("email", email)
         if not _matches(password, user["password"] if user else "") or not user:
             self._failures.setdefault(email, []).append(time.time())
-            raise AccountError("Wrong email or password. If you joined with Google, use that button.", 401)
+            raise AccountError("Wrong email or password.", 401)
         self._failures.pop(email, None)
         return user["id"]
 
