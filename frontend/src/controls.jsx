@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CaretDownIcon, CheckCircleIcon, CheckIcon, CompassIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { CaretDownIcon, CheckCircleIcon, CheckIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -103,7 +103,12 @@ export function NavPill({ href, current, children }) {
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-mark"><CompassIcon weight="fill" aria-hidden="true" /></span>
+      {/* Two eyes looking for something. The same drawing is in public/favicon.svg. */}
+      <svg className="brand-mark" viewBox="0 0 30 15" aria-hidden="true">
+        <circle cx="7.5" cy="7.5" r="7.5" />
+        <circle cx="22.5" cy="7.5" r="7.5" />
+        <g><circle cx="9.9" cy="4.9" r="3" /><circle cx="24.9" cy="4.9" r="3" /></g>
+      </svg>
       Opportunity Finder
     </span>
   )
