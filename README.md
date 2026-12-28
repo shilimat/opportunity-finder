@@ -182,3 +182,7 @@ list there (`CLOSED`) names companies that say they don't accept a country even 
 compares them with your profile. "Preferred" and "a plus" are ignored. A listing that needs a higher
 degree, or three or more years beyond yours, moves to the weak matches. "Or equivalent experience"
 only lowers the score a little. For scholarships it uses the level of study named in the title.
+
+## License
+
+[MIT](LICENSE)
