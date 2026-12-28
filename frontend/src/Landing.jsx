@@ -135,18 +135,16 @@ export default function Landing({ themeState: [theme, toggleTheme] }) {
       </header>
 
       <main>
-        <div className="deep hero-band">
-          <div className="hero">
-            <div>
-              <h1>Jobs, scholarships and grants that are open to your country</h1>
-              <p>
-                Plenty of “worldwide” listings turn out not to be. Opportunity Finder reads the sites for you, checks who
-                each listing accepts, and puts the ones that fit you first.
-              </p>
-              <Button asChild size="lg"><a href="#/sign-up">Create an account</a></Button>
-            </div>
-            <Demo />
+        <div className="hero">
+          <div>
+            <h1>Jobs, scholarships and grants that are open to your country</h1>
+            <p>
+              Plenty of “worldwide” listings turn out not to be. Opportunity Finder reads the sites for you, checks who
+              each listing accepts, and puts the ones that fit you first.
+            </p>
+            <Button asChild size="lg"><a href="#/sign-up">Create an account</a></Button>
           </div>
+          <Demo />
         </div>
 
         <section className="band">
@@ -196,7 +194,7 @@ export default function Landing({ themeState: [theme, toggleTheme] }) {
           </dl>
         </section>
 
-        <section className="deep closing">
+        <section className="closing">
           <h2>See what’s open to you</h2>
           <p className="muted">Answer a few questions about what you want and what you know. Your matches come next.</p>
           <Button asChild size="lg"><a href="#/sign-up">Create an account</a></Button>

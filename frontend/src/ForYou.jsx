@@ -106,8 +106,8 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
 
   return (
     <main className="page">
-      <header className={`deep panel ${rated ? 'torn' : ''}`}>
-        <div className="panel-top">
+      <header>
+        <div className="matches-top">
           <div>
             <h1>{plural(best.length, rated ? 'match' : 'opportunity', rated ? 'matches' : 'opportunities')} for you</h1>
             <a href="#/settings/profile" className="link mt-1 inline-block">Adjust what you see</a>
@@ -118,7 +118,7 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
           </Button>
         </div>
         {rated && (
-          <div role="group" aria-label="Quick filters" className="panel-strip">
+          <div role="group" aria-label="Quick filters" className="quick-row">
             <Quick Icon={TargetIcon} count={count('strong')} text="Strong matches" on={quick.includes('strong')} onChange={flip('strong')} />
             <Quick Icon={ClockCountdownIcon} count={count('soon')} text={`Closing in ${SOON_DAYS} days`} on={quick.includes('soon')} onChange={flip('soon')} />
             {country && <Quick Icon={GlobeHemisphereWestIcon} count={count('open')} text={`Open to ${country}`} on={quick.includes('open')} onChange={flip('open')} />}
