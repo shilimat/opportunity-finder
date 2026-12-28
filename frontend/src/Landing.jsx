@@ -95,12 +95,9 @@ function Demo() {
       ) : found.listings.length === 0 ? (
         <p role="status" className="demo-note muted">Nothing to show for this right now. Try another country or kind.</p>
       ) : (
-        <>
-          <ul className="demo-list">
-            {found.listings.map((o) => <Listing key={o.id} listing={o} country={found.country} />)}
-          </ul>
-          <p className="muted small text-center">Real listings, read from the sites below. Sign in to open one.</p>
-        </>
+        <ul className="demo-list">
+          {found.listings.map((o) => <Listing key={o.id} listing={o} country={found.country} />)}
+        </ul>
       )}
     </section>
   )

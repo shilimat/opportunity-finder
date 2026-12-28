@@ -1,9 +1,61 @@
 # Opportunity Finder
 
-- `frontend/`: Vite + React app
-- `backend/`: FastAPI, with matching, site reading and AI features
+[![CI](https://github.com/shilimat/opportunity-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/shilimat/opportunity-finder/actions/workflows/ci.yml)
 
-## Run with Docker
+**Finds jobs, scholarships and grants that are open to your country, and ranks them by how well they fit you.**
+
+Plenty of "worldwide" listings turn out not to be. Opportunity Finder reads nine free sites for you, checks who
+each listing accepts, compares it with your skills, degree and experience, and helps you follow what you apply to.
+It runs on your own computer, and the matching is free: no API key needed.
+
+![Landing page with current listings that are open to the chosen country](docs/screenshots/landing.png)
+
+## What it does
+
+### Ranks listings for you
+
+Each card says why it fits, what you're missing, what it pays and whether your country is accepted.
+
+![The For you page, with matches ranked by fit](docs/screenshots/for-you.png)
+
+### Explains every match
+
+Open a listing to see how it compares with your profile, including the degree and years of experience it asks for.
+
+![One opportunity, with a list of what fits and what doesn't](docs/screenshots/opportunity.png)
+
+### Follows your applications
+
+Save what you like and move it from Saved to Applied to Interview, with your notes and the days left.
+
+![The My applications page, with a stage for each listing](docs/screenshots/applications.png)
+
+<details>
+<summary>More screenshots: setup and dark mode</summary>
+
+![The first setup step, asking what you are looking for](docs/screenshots/setup.png)
+
+![The For you page in dark mode](docs/screenshots/dark.png)
+
+</details>
+
+With a Claude API key it can also analyze a listing in depth, fill in your profile from a CV, and read listings
+from ordinary web pages. See [Claude features](#claude-features).
+
+## Get started
+
+You need [Python 3.11+](https://www.python.org/downloads/) and [Node.js 22+](https://nodejs.org/).
+
+```
+git clone https://github.com/shilimat/opportunity-finder.git
+cd opportunity-finder
+python start.py
+```
+
+Use `python3` on macOS and Linux. The first run installs everything into the project folder, which takes a few
+minutes. Then open http://localhost:5173 and create an account, which stays on your computer.
+
+### Or with Docker
 
 ```
 docker compose up --build
@@ -11,9 +63,24 @@ docker compose up --build
 
 Open http://localhost:5173. API docs are at http://localhost:8000/docs.
 
-## Run without Docker
+## How it's built
 
-Backend (Windows; elsewhere use `.venv/bin/python`):
+| Part | Built with | What it does |
+| --- | --- | --- |
+| [`frontend/`](frontend) | React, Vite, Tailwind CSS | The app you see |
+| [`backend/`](backend) | FastAPI, SQLite | Reads sites, matches listings, keeps accounts |
+
+Good places to start reading:
+
+- [`matching.py`](backend/app/matching.py) scores each listing against a profile
+- [`eligibility.py`](backend/app/eligibility.py) works out which countries a listing accepts
+- [`requirements.py`](backend/app/requirements.py) reads the degree and experience it asks for
+- [`scraping.py`](backend/app/scraping.py) reads feeds and web pages
+- [`catalog.py`](backend/app/catalog.py) lists the skills and topics it recognises
+
+## Development
+
+These reload when you edit the code. Backend (Windows; elsewhere use `.venv/bin/python`):
 
 ```
 cd backend
@@ -30,19 +97,12 @@ npm install
 npm run dev
 ```
 
-Tests: `.venv\Scripts\python -m pytest` in `backend/`.
+Tests: `.venv\Scripts\python -m pytest` in `backend/`. Lint: `npm run lint` in `frontend/`.
 
-## How it works
-
-1. **Setup** asks what you want, what you know, and which sites to read.
-2. **For you** ranks listings with keyword matching (`backend/app/matching.py`), which is free.
-3. **My applications** follows what you save, from Saved to Closed.
-4. **Settings** changes your profile and sites. Changes save automatically.
+## Your data
 
 Everything is stored in `backend/data/`. To start over, stop the backend and delete that
 folder, or run `docker compose down -v` with Docker.
-
-The skills and topics it recognises are in `backend/app/catalog.py`.
 
 ## Accounts
 
@@ -82,13 +142,10 @@ page reading are billed to your Claude credentials.
 
 These need credentials and send data to Claude: AI analysis (your profile and the
 listing), CV import (the PDF), and reading listings from web pages (the page text).
-Everything else, including RSS and Atom feeds, works without. Without Docker:
+Everything else, including RSS and Atom feeds, works without.
 
-```
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
-
-With Docker, copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`.
+Copy `.env.example` to `.env`, set `ANTHROPIC_API_KEY`, and restart the app. Without Docker you can also
+sign in with the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart): `ant auth login`.
 Set `OF_AI_MODEL` to use a different Claude model.
 
 ## Adding sites
