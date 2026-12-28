@@ -154,6 +154,27 @@ def test_page_links_come_from_the_page(monkeypatch):
     assert (str(item.url), item.deadline) == ("https://site.test/j/1", date(2030, 1, 2))
 
 
+def test_many_unreachable_sites_give_one_message(client, monkeypatch):
+    def fetch(url, *rest):
+        if "down" in url:
+            raise scraping.Unreachable("no answer")
+        return scraping.parse_feed(FEED, url)
+
+    monkeypatch.setattr(scraping, "fetch", fetch)
+    for n in ("up", "down1", "down2"):
+        monkeypatch.setattr(scraping, "fetch", lambda url, *rest, n=n: scraping.parse_feed(FEED.replace(b"Board", n.encode()), url))
+        assert client.post("/api/sources", json={"url": f"https://{n}.test"}).status_code == 200
+    monkeypatch.setattr(scraping, "fetch", fetch)
+    assert client.post("/api/sources/check").json()["errors"] == ["Couldn't reach down1 and down2. Try again later."]
+
+    def offline(url, *rest):
+        raise scraping.Unreachable("no answer")
+
+    monkeypatch.setattr(scraping, "fetch", offline)
+    [message] = client.post("/api/sources/check").json()["errors"]
+    assert message.startswith("Couldn't reach 3 of 3 sites. There may be a problem with the internet connection")
+
+
 def test_adding_a_source(client, monkeypatch):
     client.patch("/api/opportunities/1", json={"stage": "saved"})
     monkeypatch.setattr(scraping, "fetch", lambda url, *rest: scraping.parse_feed(FEED, url))
@@ -333,3 +354,22 @@ def test_ai_training_listings_are_removed_unless_saved(tmp_path):
     new = store.Store(path)
     assert {o.title for o in new.all()} == {"b", "c"}
     assert "G2i" not in {s.name for s in new.sources()}
+
+
+@pytest.mark.parametrize(
+    "location, country, expected",
+    [
+        ("Remote (Kenya)", "Ethiopia", "remote"),
+        ("Worldwide", "Ethiopia", "remote"),
+        ("Addis Ababa", "Ethiopia", "home"),
+        ("Hawassa, Ethiopia", "Ethiopia", "home"),
+        ("Nairobi, Kenya", "Ethiopia", "abroad"),
+        ("Nairobi, Kenya", "", "abroad"),
+        ("", "Ethiopia", ""),
+    ],
+)
+def test_where_a_listing_is(location, country, expected):
+    text = "At least 5 years of experience."
+    o = Opportunity(id=1, kind="job", title="Officer", url="https://a.test/1", source="A", location=location, description=text)
+    found = score(o, Profile(country=country))
+    assert (found.where, found.years) == (expected, 5)

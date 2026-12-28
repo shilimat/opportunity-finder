@@ -73,7 +73,7 @@ class Store:
                 db.execute(f"UPDATE sources SET checked = '' WHERE name IN ({extra})")  # read again without them
             # Once per database, so sites the user removes stay removed.
             self._connect(db, [s for s in DEFAULT_SITES if s.since > version])
-            db.execute("PRAGMA user_version = 5")
+            db.execute("PRAGMA user_version = 6")
 
     def _connect(self, db: sqlite3.Connection, sites: list[Site]) -> None:
         db.executemany(

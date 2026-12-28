@@ -23,7 +23,7 @@ from .countries import CODES
 from .eligibility import LISTED_FOR, NOT_STATED, extract
 from .matching import contains
 from .schemas import Kind, OpportunityIn, Source
-from .web import USER_AGENT, SourceError
+from .web import USER_AGENT, SourceError, Unreachable
 
 MAX_PAGE_TEXT = 200_000
 MAX_DESCRIPTION = 10_000
@@ -41,8 +41,8 @@ MONTHS = {m: n for n, names in enumerate(
 ) for m in names.split()}
 _month = rf"((?:{'|'.join(MONTHS)})[a-zä]*)\.?"
 DEADLINE = re.compile(
-    r"(?:deadline|closing date|apply by|bewerbungsfrist)\b[^.]{0,30}?"
-    rf"(?:\b{_month} (\d{{1,2}})(?:st|nd|rd|th)?,? (\d{{4}})"
+    r"(?:deadline|closing date|apply by|(?:submitted|made) (?:no|not) later than|bewerbungsfrist)\b[^.]{0,30}?"
+    rf"(?:\b{_month} (\d{{1,2}})(?:st|nd|rd|th)?,? ?(\d{{4}})"
     rf"|\b(\d{{1,2}})(?:st|nd|rd|th|\.)? {_month},? (\d{{4}}))",
     re.IGNORECASE,
 )
@@ -58,12 +58,17 @@ class Site:
     since: int = 1  # database version that added it
 
 
+UNITED_NATIONS = "https://careers.un.org/jobopening?language=en"
+AFRICAN_UNION = "https://jobs.au.int/"
+
 # Connected from the start. All are public, free and need no account.
 DEFAULT_SITES = [
     Site("Himalayas", "https://himalayas.app/jobs/rss", remote=True),
     Site("We Work Remotely", "https://weworkremotely.com/remote-jobs.rss", remote=True),
     Site("Remotive", "https://remotive.com/remote-jobs/feed", remote=True),
     Site("Arbeitnow", "https://www.arbeitnow.com/api/job-board-api"),
+    Site("UN Careers", UNITED_NATIONS, since=6),
+    Site("African Union", AFRICAN_UNION, since=6),
     Site("Opportunity Desk", "https://opportunitydesk.org/feed/", kind="other"),
     Site("Opportunities Circle", "https://www.opportunitiescircle.com/feed/", kind="other"),
     Site("Opportunities For Africans", "https://www.opportunitiesforafricans.com/feed/", kind="other"),
@@ -109,10 +114,12 @@ def _rules(client: httpx.Client, url: str) -> RobotFileParser:
     return rules
 
 
-def _get(client: httpx.Client, url: str, rules: RobotFileParser | None = None) -> httpx.Response:
+def _get(
+    client: httpx.Client, url: str, rules: RobotFileParser | None = None, query: dict | None = None
+) -> httpx.Response:
     if not (rules or _rules(client, url)).can_fetch(USER_AGENT, url):
         raise SourceError("This site doesn't allow automated reading of that page.")
-    response = web.download(client, url)
+    response = web.download(client, url, query)
     if response.status_code in (401, 403, 429):
         raise SourceError("This site blocks automated reading or needs a login.")
     if response.is_error:
@@ -371,6 +378,10 @@ def fetch(url: str, skills: list[str] = [], done: set[str] = frozenset()) -> Fet
     site = _known.get(url)
     try:
         with web.client() as client:
+            if url in (UNITED_NATIONS, AFRICAN_UNION):
+                from . import institutions  # it uses this module too
+
+                return institutions.read(client, url)
             response = _get(client, url)
             if site and site.kind != "job":
                 posts = parse_feed(response.content, url)
@@ -379,8 +390,10 @@ def fetch(url: str, skills: list[str] = [], done: set[str] = frozenset()) -> Fet
                     return posts
             if url.startswith(HIMALAYAS_SEARCH):
                 return search_himalayas(client, url, response, skills)
-    except (httpx.HTTPError, httpx.InvalidURL) as e:
-        raise SourceError("Couldn't reach that site. Check the link.") from e
+    except httpx.InvalidURL as e:
+        raise SourceError("That link isn't a valid address.") from e
+    except httpx.HTTPError as e:
+        raise Unreachable("Couldn't reach that site. Check the link.") from e
     final = str(response.url)
     if site and site.name == "Arbeitnow":
         result = parse_arbeitnow(response.content)

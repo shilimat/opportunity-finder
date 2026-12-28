@@ -23,6 +23,7 @@ const TITLES = { '': 'For you', applications: 'My applications', settings: 'Sett
 // Addresses that belong to signed-out pages lead to the matches once someone is signed in.
 const HOME = ['', 'sign-in', 'sign-up', 'listing', 'opportunity']
 const BACK_TO = { applications: 'my applications', settings: 'settings' }
+const sentences = (texts) => texts.map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
 const fail = (e) => notify({ text: e.message, error: true })
 
 function Loading() {
@@ -77,7 +78,7 @@ export default function App({ user, onUserChanged, onSignOut, onDeleted, themeSt
     setChecks((n) => n + 1)
     checkSources(true)
       .then(({ added, errors }) => {
-        if (errors.length > 0) notify({ text: errors.join('. '), error: true })
+        if (errors.length > 0) notify({ text: sentences(errors), error: true })
         if (added > 0) return listingsChanged()
       }, fail)
       .finally(() => setChecks((n) => n - 1))
@@ -142,8 +143,9 @@ export default function App({ user, onUserChanged, onSignOut, onDeleted, themeSt
     try {
       const { added, errors } = await checkSources()
       await listingsChanged()
+      const found = plural(added, 'new opportunity', 'new opportunities')
       notify({
-        text: [plural(added, 'new opportunity', 'new opportunities'), ...errors].join('. '),
+        text: errors.length === 0 ? found : sentences(added > 0 ? [found, ...errors] : errors),
         error: errors.length > 0,
       })
     } catch (e) {
@@ -181,7 +183,7 @@ export default function App({ user, onUserChanged, onSignOut, onDeleted, themeSt
     if (!profile.onboarded) {
       return <Setup profileState={profileState} catalog={catalog} />
     }
-    if (basePage === 'applications') return <Applications matches={matches} onStage={setStage} />
+    if (basePage === 'applications') return <Applications matches={matches} country={profile.country} onStage={setStage} />
     if (basePage === 'settings') {
       return (
         <Settings

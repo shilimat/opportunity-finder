@@ -4,7 +4,7 @@
 
 **Finds jobs, scholarships and grants that are open to your country, and ranks them by how well they fit you.**
 
-Plenty of "worldwide" listings turn out not to be. Opportunity Finder reads nine free sites for you, checks who
+Plenty of "worldwide" listings turn out not to be. Opportunity Finder reads eleven free sites for you, checks who
 each listing accepts, compares it with your skills, degree and experience, and helps you follow what you apply to.
 It runs on your own computer, and the matching is free: no API key needed.
 
@@ -200,8 +200,8 @@ Check that a site's terms allow this before you add it.
 
 ## Where listings come from
 
-Nine free sites are connected from the start (`DEFAULT_SITES` in `backend/app/scraping.py`):
-Himalayas, We Work Remotely, Remotive and Arbeitnow for jobs, and Opportunity Desk,
+Eleven free sites are connected from the start (`DEFAULT_SITES` in `backend/app/scraping.py`):
+Himalayas, We Work Remotely, Remotive, Arbeitnow, UN Careers and the African Union for jobs, and Opportunity Desk,
 Opportunities Circle, Opportunities For Africans, Opportunities for Youth and Scholars4Dev for scholarships,
 fellowships, internships and grants. They are read when you open the app, at most every
 6 hours. Listings you haven't touched are dropped after 45 days. Their `robots.txt` files allow this,
@@ -211,10 +211,17 @@ Choosing your country in the profile adds sites for it (`COUNTRY_SITES`): a Hima
 jobs open to that country, and for Ethiopia also ReliefWeb and NGO Jobs in Ethiopia. The Himalayas
 search sends your country and the names of up to six of your skills, nothing else.
 
+The United Nations and African Union readers are in `backend/app/institutions.py`. Jobs that are only
+for UN staff are left out, and AU jobs, which are posted in English and French, are shown in English.
+The UN list covers the Secretariat and the bodies that recruit with it. Agencies with their own job
+sites, such as UNDP and UNICEF, aren't included.
+
 ## Who can apply
 
 `backend/app/eligibility.py` compares each listing with your country, using the countries a remote
 job allows, visa support for on-site jobs, and what a post says about nationality or residence.
+UN and AU jobs follow their own rules: for example, UN National Officers have to be nationals
+of the country they work in, and AU professional posts ask for an African passport.
 "Not open" listings move to the weak matches. When a listing doesn't say, the app says so. It reads
 wording, not intent, so check the official rules before you apply. A short
 list there (`CLOSED`) names companies that say they don't accept a country even when their ads say "worldwide".

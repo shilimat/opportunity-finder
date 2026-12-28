@@ -18,6 +18,10 @@ class SourceError(Exception):
     """A problem worth showing to the user."""
 
 
+class Unreachable(SourceError):
+    """No answer at all, which may be down to our own connection."""
+
+
 def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address.partition("%")[0])
     if ip.version == 6:
@@ -59,6 +63,7 @@ class PublicTransport(httpx.BaseTransport):
                 request.method,
                 request.url.copy_with(host=address),
                 headers=request.headers,  # keeps the real name in Host
+                stream=request.stream,
                 extensions={**request.extensions, "sni_hostname": host},  # and in the certificate check
             )
             try:
@@ -94,10 +99,10 @@ def _read(response: httpx.Response, deadline: float) -> bytes:
     return bytes(content)
 
 
-def download(client: httpx.Client, url: str) -> httpx.Response:
+def download(client: httpx.Client, url: str, query: dict | None = None) -> httpx.Response:
     """Follows redirects itself: the client would read their pages whole, whatever their size."""
     deadline = time.monotonic() + MAX_SECONDS
-    request = client.build_request("GET", url)
+    request = client.build_request("POST" if query else "GET", url, json=query)
     for _ in range(MAX_REDIRECTS + 1):
         response = client.send(request, stream=True)
         try:

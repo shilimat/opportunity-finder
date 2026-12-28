@@ -22,6 +22,14 @@ CLOSED = {
 LISTED_FOR = "Listed for: "
 NOT_STATED = "Not stated"
 COUNTRY_LIST = "Eligible countries: "
+# Rules that institutions.py writes, one per line, for employers that say exactly whom they recruit.
+ANY_COUNTRY = "Recruits from any country"
+OWN_VISA = "Recruits from any country, without help with visas"
+NATIONALS = "Recruits nationals of: "
+LOCAL = "Recruits locally in: "
+NOT_NATIONALS = "Doesn't recruit nationals of: "
+PERHAPS_NOT_NATIONALS = "May not recruit nationals of: "
+ASK = "Recruitment rule not stated"
 
 ANYONE = re.compile(
     r"from (?:anywhere|(?:all )?around|across|all over|all parts of) (?:in )?the (?:world|globe)|no geographic(?:al)? restriction"
@@ -160,8 +168,39 @@ def _listed_for(text: str, country: str) -> Access | None:
     return None
 
 
+def _recruits(location: str, text: str, country: str, cities: tuple[str, ...]) -> Access | None:
+    """Follows a rule from institutions.py, if there is one."""
+    first, _, second = text.partition("\n")
+    if first.startswith(NATIONALS):
+        where = first.removeprefix(NATIONALS)
+        if covers(places_in(where), country):
+            return Access("yes", f"For nationals of {where}")
+        return Access("no", f"Only for nationals of {where}")
+    if first.startswith(LOCAL):
+        where = first.removeprefix(LOCAL)
+        if covers(places_in(where), country) or any(names(location, city) for city in cities):
+            return Access("yes", f"Recruits locally in {where}")
+        return Access("no", f"Only for people who can already work in {where}")
+    if first == ASK:
+        if covers(places_in(location), country):
+            return Access("yes", f"Based in {location}")
+        return Access("unknown", f"Doesn't say if applicants from {country} are accepted")
+    if first == OWN_VISA:
+        return Access("yes", "Open to any country, but you arrange your own visa and travel")
+    if first != ANY_COUNTRY:
+        return None
+    if second.startswith(NOT_NATIONALS) and covers(places_in(second), country):
+        return Access("no", f"Not open to nationals of {country}, where it's based")
+    if second.startswith(PERHAPS_NOT_NATIONALS) and covers(places_in(second), country):
+        return Access("unknown", f"It's in {country}, and may not take {country}'s own nationals")
+    return Access("yes", "Open to applicants from any country")
+
+
 @lru_cache(maxsize=20_000)
 def _check(title: str, kind: str, location: str, text: str, country: str, cities: tuple[str, ...]) -> Access:
+    rule = _recruits(location, text, country, cities)
+    if rule:
+        return rule
     unknown = Access("unknown", f"Doesn't say if applicants from {country} are accepted")
     if kind not in ("job", "internship") or not location:
         return _from_text(title, text, country, strict=False) or _listed_for(text, country) or unknown

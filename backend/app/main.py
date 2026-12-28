@@ -218,7 +218,17 @@ def check_sources(store: StoreDep, user: UserDep, meter: MeterDep, automatic: bo
         skills = main_skills(store.profile())
         with meter():
             results = scraping.fetch_all(due, skills, store.read_posts())
+        unreachable = [s.name for s, result in zip(due, results) if isinstance(result, scraping.Unreachable)]
+        if len(unreachable) > 2:  # sites rarely fail together, so it's more likely the connection
+            total.errors.append(
+                f"Couldn't reach {len(unreachable)} of {len(due)} sites. "
+                "There may be a problem with the internet connection, so try again in a few minutes."
+            )
+        elif unreachable:
+            total.errors.append(f"Couldn't reach {' and '.join(unreachable)}. Try again later.")
         for source, result in zip(due, results):
+            if isinstance(result, scraping.Unreachable):
+                continue
             if isinstance(result, Exception):
                 total.errors.append(f"{source.name}: {result}")
                 continue

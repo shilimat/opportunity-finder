@@ -504,6 +504,69 @@
 .quick-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 12px; margin-top: 24px; }
 .pass-stub .meter.strong { margin-right: -6px; padding: 5px 12px 5px 10px; border-radius: 99px; background: var(--accent); }
 
+/* Search, order and filters. */
+.filter-bar { margin: 24px 0 16px; }
+.filter-top { display: flex; gap: 8px; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.filter { position: relative; height: 40px; padding-inline: 16px; border-radius: 99px; background: var(--card); font-weight: 500; }
+.filter-row .filter { flex: none; padding-right: 12px; }
+.filter-row .filter svg { width: 13px; height: 13px; color: var(--muted-foreground); transition: rotate 0.15s; }
+.filter[data-state='open'] svg { rotate: 180deg; }
+.filter-top .filter { height: 44px; }
+.filter-top .filter[data-state='open'] svg { rotate: none; }
+.filter[data-on] { border-color: var(--brand); background: var(--picked); color: var(--ink); }
+.filter[data-on] svg { color: inherit; }
+.filter-value { overflow: hidden; max-width: 200px; text-overflow: ellipsis; }
+.filter-summary { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 12px; color: var(--muted-foreground); }
+
+/* The phone version: a button that opens every filter on one panel, and the ones in use below it. */
+.filter-search { flex: 1; height: 44px; }
+.filter-phone { display: none; }
+.filter-chips { flex-wrap: wrap; gap: 8px; }
+.filter-panel .filter-chips { display: flex; }
+.filter-panel { top: auto; bottom: 0; left: 0; display: flex; flex-direction: column; gap: 0; max-width: none; max-height: 88dvh; padding: 0; border-radius: 24px 24px 0 0; translate: none; font-size: 16px; }
+.filter-panel-title { padding: 20px 20px 12px; font-size: 20px; font-weight: 600; }
+.filter-panel > [data-slot='dialog-close'] { top: 12px; right: 12px; width: 40px; height: 40px; }
+.filter-panel-body { display: grid; gap: 20px; overflow-y: auto; padding: 4px 20px 20px; overscroll-behavior: contain; }
+.filter-panel h3 { margin: 0 0 10px; }
+.filter-chip { height: 40px; gap: 8px; padding-inline: 14px; border-radius: 99px; background: var(--card); font-size: 15px; font-weight: 500; }
+.filter-chip span { color: var(--muted-foreground); font-weight: 400; }
+.filter-chip[data-state='on'] { border-color: var(--brand); background: var(--picked); color: var(--ink); }
+.filter-chip[data-state='on'] span { color: inherit; }
+.filter-panel-foot { display: flex; gap: 8px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.filter-panel-foot button { height: 48px; border-radius: 99px; }
+.filter-used { height: 36px; gap: 6px; padding: 0 12px 0 14px; border-color: var(--brand); border-radius: 99px; background: var(--picked); color: var(--ink); }
+.filter-used svg { width: 12px; height: 12px; }
+
+/* Stages of an application: one bar of tabs. On a phone they share its width, so none is cut off. */
+.stages[data-slot='tabs-list'] { display: flex; align-self: flex-start; gap: 2px; width: auto; max-width: 100%; height: auto; padding: 5px; border-radius: 99px; background: var(--muted); }
+.stage[data-slot='tabs-trigger'] { flex: none; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: 99px; color: var(--muted-foreground); font-size: 16px; font-weight: 500; }
+.stage[data-slot='tabs-trigger']::after { display: none; }
+.stage[data-slot='tabs-trigger']:hover { color: var(--foreground); }
+.stage b { min-width: 24px; padding: 2px 7px; border-radius: 99px; background: color-mix(in oklab, var(--foreground) 8%, transparent); font-size: 14px; font-weight: 500; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.stage[data-slot='tabs-trigger'][data-state='active'] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--edge), var(--lift); }
+.stage[data-state='active'] b { background: var(--accent); }
+.stage[data-slot='tabs-trigger']:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; }
+@media (max-width: 600px) {
+  .stages[data-slot='tabs-list'] { align-self: stretch; gap: 0; padding: 4px; }
+  .stage[data-slot='tabs-trigger'] { flex: 1 1 auto; gap: 4px; padding: 0 5px; font-size: 14px; }
+  .stage b { min-width: 0; padding: 0; background: none !important; font-size: 13px; line-height: 1; }
+  .stage b[data-none] { display: none; }
+  .filter-bar { margin-top: 20px; }
+  .filter-row { display: none; }
+  .filter-phone { display: flex; }
+  .filter-phone.filter-chips { margin-top: 12px; }
+  .filter-top { flex-wrap: wrap; }
+  .filter-search { flex: 1 0 100%; }
+  .filter-top > button, .filter-top > .filter-phone { flex: 1; min-width: 0; }
+  .filter-top > .filter-phone > button { flex: 1; }
+  .filter-summary { justify-content: space-between; margin-top: 8px; }
+}
+@media (max-width: 370px) {
+  .stage[data-slot='tabs-trigger'] { padding: 0 4px; font-size: 13px; }
+  .stage:not([data-state='active']) b { display: none; }
+}
+
 /* One opportunity: a single column, sections separated by lines. */
 .detail { max-width: 768px; }
 .back { display: inline-flex; align-items: center; gap: 8px; margin: -14px 0 18px; padding: 6px 0; color: var(--muted-foreground); font-weight: 500; }

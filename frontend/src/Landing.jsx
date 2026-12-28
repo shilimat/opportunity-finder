@@ -15,7 +15,7 @@ import { Deadline, Glyph, Tile } from './Pass'
 
 const LOOKING_FOR = { scholarship: 'Scholarships', grant: 'Grants', job: 'Jobs', internship: 'Internships' }
 
-const JOB_SITES = ['Himalayas', 'We Work Remotely', 'Remotive', 'Arbeitnow']
+const JOB_SITES = ['Himalayas', 'We Work Remotely', 'Remotive', 'Arbeitnow', 'UN Careers', 'African Union']
 const STUDY_SITES = ['Opportunity Desk', 'Opportunities Circle', 'Opportunities For Africans', 'Opportunities for Youth', 'Scholars4Dev']
 
 const ACCEPTS = {
@@ -186,7 +186,7 @@ export default function Landing({ themeState: [theme, toggleTheme], deleted }) {
 
         <section className="band pair">
           <div>
-            <h2>Nine sites from the start, plus any you add</h2>
+            <h2>Eleven sites from the start, plus any you add</h2>
             <p className="muted">
               Choosing your country can add more. You can also paste a link to a listings page or feed you already follow.
             </p>

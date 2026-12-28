@@ -89,6 +89,8 @@ class Match(BaseModel):
     missing: list[str]
     access: Literal["yes", "no", "unknown"] | None = None  # can someone from their country apply
     needs: list[Need] = []
+    where: Literal["remote", "home", "abroad", ""] = ""  # home is the country in the profile, empty if not stated
+    years: int | None = None  # of experience it asks for
     excluded: bool  # wrong type, hidden word or past its deadline
 
 

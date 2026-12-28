@@ -7,6 +7,7 @@ from functools import lru_cache
 
 from . import eligibility, requirements
 from .catalog import COMMON_SKILLS, INTERESTS, LANGUAGES, SKILLS
+from .countries import CODES, covers, in_capital, places_in
 from .schemas import Check, Match, Need, Opportunity, Preview, Profile
 
 WEIGHT = {"low": 1, "medium": 2, "high": 3}
@@ -80,6 +81,16 @@ def workplace_of(o: Opportunity) -> str:
             if contains(text, place):
                 return place
     return "onsite" if o.location else ""
+
+
+def where_is(o: Opportunity, country: str) -> str:
+    """Seen from someone's own country. "Abroad" is anywhere on site if they haven't said which."""
+    if contains(o.location, "remote") or any(contains(o.location, w) for w in ANYWHERE):
+        return "remote"
+    if not o.location:
+        return ""
+    at_home = country in CODES and (covers(places_in(o.location), country) or in_capital(o.location, country))
+    return "home" if at_home else "abroad"
 
 
 def level_of(o: Opportunity) -> str:
@@ -267,6 +278,8 @@ def score(o: Opportunity, profile: Profile, today: date | None = None) -> Match:
         checks=checks,
         missing=missing,
         needs=asked,
+        where=where_is(o, profile.country),
+        years=requirements.years_for(o),
         excluded=is_excluded(o, profile, today or date.today()),
     )
 

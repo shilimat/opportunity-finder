@@ -91,7 +91,7 @@ KZ|Kazakhstan|Kazakh|Astana|a d
 KE|Kenya|Kenyan|Nairobi|E c d
 KW|Kuwait|Kuwaiti||m
 KG|Kyrgyzstan|Kyrgyz|Bishkek|a d
-LA|Laos|Laotian|Vientiane|a d
+LA|Laos,Lao People's Democratic Republic|Laotian|Vientiane|a d
 LV|Latvia|Latvian|Riga|eu
 LB|Lebanon|Lebanese|Beirut|m d
 LS|Lesotho|Basotho|Maseru|S c d
@@ -135,7 +135,7 @@ PL|Poland|Polish|Warsaw|eu
 PT|Portugal|Portuguese|Lisbon|eu
 QA|Qatar|Qatari|Doha|m
 RO|Romania|Romanian|Bucharest|eu
-RU|Russia|Russian|Moscow|e
+RU|Russia,Russian Federation|Russian|Moscow|e
 RW|Rwanda|Rwandan|Kigali|E c d
 SA|Saudi Arabia|Saudi|Riyadh|m
 SN|Senegal|Senegalese|Dakar|W d
@@ -154,7 +154,7 @@ LK|Sri Lanka|Sri Lankan|Colombo|a c d
 SD|Sudan|Sudanese|Khartoum|N E d
 SE|Sweden|Swedish|Stockholm|eu
 CH|Switzerland,Schweiz,Suisse|Swiss|Bern|e
-SY|Syria|Syrian|Damascus|m d
+SY|Syria,Syrian Arab Republic|Syrian|Damascus|m d
 TW|Taiwan|Taiwanese|Taipei|a
 TJ|Tajikistan|Tajik|Dushanbe|a d
 TZ|Tanzania|Tanzanian|Dar es Salaam|E c d
@@ -172,7 +172,7 @@ US|United States,United States of America,USA,US,U.S.,U.S|American|Washington|n
 UY|Uruguay|Uruguayan|Montevideo|l
 UZ|Uzbekistan|Uzbek|Tashkent|a d
 VE|Venezuela|Venezuelan|Caracas|l d
-VN|Vietnam|Vietnamese|Hanoi|a d
+VN|Vietnam,Viet Nam|Vietnamese|Hanoi|a d
 YE|Yemen|Yemeni|Sana'a|m d
 ZM|Zambia|Zambian|Lusaka|E S c d
 ZW|Zimbabwe|Zimbabwean|Harare|E S d
@@ -203,7 +203,7 @@ def _join(regions: str) -> frozenset[str]:
 _AFRICA = _join("E W C N S")
 _EUROPE = _join("eu e")
 _groups |= {
-    "Africa": _AFRICA,
+    "Africa": _AFRICA, "African Union countries": _AFRICA,
     "Sub-Saharan Africa": _AFRICA - _by_region["N"] | {"Sudan"},
     "East Africa": _join("E"), "Eastern Africa": _join("E"), "Horn of Africa": frozenset(
         {"Ethiopia", "Somalia", "Eritrea", "Djibouti"}),
