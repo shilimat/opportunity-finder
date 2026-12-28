@@ -2,6 +2,7 @@
 
 import ipaddress
 import json
+import logging
 import re
 import socket
 from concurrent.futures import ThreadPoolExecutor
@@ -107,6 +108,8 @@ def _public_only(request: httpx.Request) -> None:
     """Users choose the links, so keep them away from this computer and its network."""
     try:
         found = socket.getaddrinfo(request.url.host, None)
+    except UnicodeError as e:  # a name no address can have
+        raise SourceError("That link isn't a valid address.") from e
     except OSError:
         return  # the request itself will fail with a clearer error
     if any(not ipaddress.ip_address(info[4][0].partition("%")[0]).is_global for info in found):
@@ -170,9 +173,20 @@ def _place(location: str, remote: bool) -> str:
     return f"Remote ({location})" if location else "Remote"
 
 
+def _join(base: str, link: str) -> str:
+    """The full address, or nothing if the link is broken. _item() then leaves that listing out."""
+    try:
+        return urljoin(base, link)
+    except ValueError:
+        return ""
+
+
 def _clean_link(url: str) -> str:
     """Tracking codes change between visits, which would make the same listing look new."""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
     query = [(k, v) for k, v in parse_qsl(parts.query) if not k.startswith("utm_")]
     return parts._replace(query=urlencode(query)).geturl()
 
@@ -255,7 +269,7 @@ def parse_feed(content: bytes, url: str) -> Fetched | None:
                 description=body,
                 deadline=find_deadline(f"{_plain(fields.get('description', ''))}\n{body}"),
                 eligibility=_continents(categories) if site.kind != "job" else "",
-                url=_clean_link(urljoin(url, fields["link"])),
+                url=_clean_link(_join(url, fields["link"])),
                 source=name,
             )
         )
@@ -321,7 +335,7 @@ def read_page(html: str, url: str) -> Fetched:
     links: list[str] = []
     for a in soup.find_all("a", href=True):
         a.append(f" [{len(links)}]")
-        links.append(urljoin(url, a["href"]))
+        links.append(_join(url, a["href"]))
     text = soup.get_text("\n", strip=True)
     if not links or not text:
         raise SourceError("No listings found. The page may only load them in a browser.")
@@ -357,7 +371,7 @@ def _read_posts(client: httpx.Client, items: list[OpportunityIn], done: set[str]
         try:
             rules = rules or _rules(client, str(item.url))
             page = BeautifulSoup(_get(client, str(item.url), rules).text, "html.parser")
-        except (httpx.HTTPError, SourceError):
+        except (httpx.HTTPError, httpx.InvalidURL, SourceError):
             continue  # the listing is still useful without it
         item.deadline = item.deadline or find_deadline(page.get_text(" "))
         # Sidebars can use the same names, but the post itself is the longest.
@@ -385,7 +399,7 @@ def fetch(url: str, skills: list[str] = [], done: set[str] = frozenset()) -> Fet
                     return posts
             if url.startswith(HIMALAYAS_SEARCH):
                 return search_himalayas(client, url, response, skills)
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
         raise SourceError("Couldn't reach that site. Check the link.") from e
     final = str(response.url)
     if site and site.name == "Arbeitnow":
@@ -409,6 +423,9 @@ def fetch_all(sources: list[Source], skills: list[str], done: set[str]) -> list[
             return fetch(source.url, skills, done)
         except (SourceError, ai.AIError) as e:
             return e
+        except Exception:  # whatever one site sends, the others must still be read
+            logging.getLogger(__name__).exception("Reading %s failed", source.url)
+            return SourceError("Something on that site couldn't be read.")
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         return list(pool.map(attempt, sources))

@@ -70,6 +70,42 @@ def test_posts(title, text, expected):
     assert access(title=title, kind="scholarship", eligibility=text) == expected
 
 
+@pytest.mark.parametrize("country, location, expected", [
+    ("Peru", "Limassol, Cyprus", "no"),
+    ("Peru", "Lima", "yes"),
+    ("United Kingdom", "London, Ontario, Canada", "no"),
+    ("United Kingdom", "London, ON", "no"),
+    ("United Kingdom", "London, UK", "yes"),
+    ("United Kingdom", "London, Berlin, Germany", "yes"),
+    ("France", "Paris, Texas", "no"),
+    ("France", "Paris (hybrid)", "yes"),
+    ("United States", "Washington, DC", "yes"),
+    ("Ethiopia", "Addis Ababa / Nairobi, Kenya", "yes"),
+    ("Georgia", "Atlanta, Georgia", "no"),
+    ("Georgia", "Tbilisi, Georgia", "yes"),
+    ("Mexico", "Santa Fe, New Mexico", "no"),
+])
+def test_places_that_share_a_name(country, location, expected):
+    assert access(country, location=location) == expected
+
+
+@pytest.mark.parametrize("text, country, expected", [
+    ("Applicants must reside in New Mexico.", "Mexico", "no"),
+    ("Applicants must reside in New Mexico.", "United States", "yes"),
+    ("Applicants must live in Georgia, USA.", "Georgia", "no"),
+    ("Applicants must live in Florida or Georgia.", "Georgia", "no"),
+    ("Applicants must live in Georgia or Armenia.", "Georgia", "yes"),
+    ("Applicants must live in Northern Ireland.", "Ireland", "no"),
+])
+def test_rules_with_shared_names(text, country, expected):
+    assert access(country, location="Remote (Worldwide)", description=text) == expected
+
+
+def test_own_cities_are_whole_names():
+    assert access("Kenya", cities=["Bern"], location="Bernau, Germany") == "no"
+    assert access("Kenya", cities=["bern"], location="Bern, Switzerland") == "yes"
+
+
 def test_country_lists_are_picked_up():
     text = "Available to students from the following countries:\nEgypt\nGhana\nKenya\nHow to apply\nSend a CV."
     found = extract(text)

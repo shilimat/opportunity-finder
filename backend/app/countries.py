@@ -219,6 +219,13 @@ _groups |= {
     "developing countries": _join("d"), "Developing Countries": _join("d"), "Global South": _join("d"),
     "low- and middle-income countries": _join("d"),
 }  # fmt: skip
+# Names that contain a country's name but lie elsewhere.
+_groups |= {
+    "New Mexico": frozenset({"United States"}), "New England": frozenset({"United States"}),
+    "Northern Ireland": frozenset({"United Kingdom"}),
+    "South Georgia": frozenset(), "US Virgin Islands": frozenset(), "U.S. Virgin Islands": frozenset(),
+    "United States Virgin Islands": frozenset(), "United States Minor Outlying Islands": frozenset(),
+}  # fmt: skip
 _people |= {
     "African": "Africa", "West African": "West Africa", "East African": "East Africa",
     "European": "Europe", "Asian": "Asia", "Latin American": "Latin America",
@@ -241,10 +248,48 @@ _PERSON = re.compile(
 )
 
 
+# US states and Canadian provinces. Without Georgia and Washington, which are also a country and a capital.
+_STATE = (
+    "(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Hawaii|Idaho|Illinois|Indiana"
+    "|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana"
+    "|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon"
+    "|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|West Virginia"
+    "|Wisconsin|Wyoming|Alberta|British Columbia|Manitoba|New Brunswick|Nova Scotia|Ontario|Quebec|Saskatchewan)"
+)
+_STATES = re.compile(rf"(?<!\w){_STATE}(?!\w)")
+_GEORGIA_US = re.compile(
+    r"Georgia,? \(?(?:USA?\b|U\.S\.|United States)|(?:Atlanta|Savannah|Augusta|Macon|Columbus|Athens|Alpharetta), Georgia"
+)
+
+
 @lru_cache(maxsize=20_000)
 def places_in(text: str) -> tuple[str, ...]:
     """Countries and regions named in the text, in order."""
-    return tuple(dict.fromkeys(_PLACE.findall(text)))
+    found = _PLACE.findall(text)
+    if "Georgia" in found and (_GEORGIA_US.search(text) or _STATES.search(text)):
+        found = ["US" if place == "Georgia" else place for place in found]
+    return tuple(dict.fromkeys(found))
+
+
+def names(text: str, place: str) -> bool:
+    """Whole names only, so Lima is not found in Limassol."""
+    return re.search(rf"(?<!\w){re.escape(place)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def in_capital(location: str, country: str) -> bool:
+    """Is this in the country's capital, and not in its namesake, such as London, Ontario?"""
+    for found in re.finditer(rf"(?<!\w){re.escape(CAPITALS[country])}(?!\w)", location):
+        part = re.match(r"\s*[,(]\s*([^,;/|()]+)", location[found.end() :])
+        after = part[1].strip() if part else ""
+        places = places_in(after)
+        elsewhere = (
+            (places and not covers(places, country))
+            or (_STATES.fullmatch(after) and country not in ("United States", "Canada"))
+            or (re.fullmatch("[A-Z]{2}", after) and not places and after != CODES[country] and country != "United States")
+        )
+        if not elsewhere:
+            return True
+    return False
 
 
 @lru_cache(maxsize=20_000)

@@ -2,6 +2,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from itertools import count
 from pathlib import Path
 
 from .schemas import Opportunity, OpportunityIn, OpportunityUpdate, Profile, Source
@@ -164,9 +165,17 @@ class Store:
             rows = db.execute("SELECT * FROM sources ORDER BY name").fetchall()
         return [Source(**dict(r)) for r in rows]
 
-    def add_source(self, name: str, url: str, method: str) -> None:
+    def add_source(self, name: str, url: str, method: str) -> str:
+        """Returns the name it got. Listings point to their site by name, so no two may share one."""
         with self._db() as db:
-            db.execute("INSERT INTO sources (name, url, method) VALUES (?, ?, ?)", (name, url, method))
+            taken = {r["name"] for r in db.execute("SELECT name FROM sources")}
+            unique = name
+            for i in count(2):
+                if unique not in taken:
+                    break
+                unique = f"{name} ({i})"
+            db.execute("INSERT INTO sources (name, url, method) VALUES (?, ?, ?)", (unique, url, method))
+        return unique
 
     def mark_checked(self, id: int) -> None:
         with self._db() as db:
@@ -176,7 +185,11 @@ class Store:
         """Also removes its listings, except ones the user has acted on."""
         with self._db() as db:
             row = db.execute("SELECT name FROM sources WHERE id = ?", (id,)).fetchone()
-            if row:
+            if not row:
+                return
+            db.execute("DELETE FROM sources WHERE id = ?", (id,))
+            # Older versions let two sites share a name. Then the listings stay until both are gone.
+            if not db.execute("SELECT 1 FROM sources WHERE name = ?", (row["name"],)).fetchone():
                 self._disconnect(db, row["name"])
 
     def _disconnect(self, db: sqlite3.Connection, name: str) -> None:

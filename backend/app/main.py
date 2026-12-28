@@ -161,8 +161,8 @@ def add_source(source: SourceIn, store: StoreDep) -> CheckResult:
     if any(s.url == url for s in store.sources()):
         raise HTTPException(409, "You've already added that link.")
     result = scraping.fetch(url)
-    store.add_source(result.name, url, result.method)
-    return CheckResult(added=store.add(result.items))
+    name = store.add_source(result.name, url, result.method)
+    return CheckResult(added=store.add([i.model_copy(update={"source": name}) for i in result.items]))
 
 
 @api.delete("/sources/{id}", status_code=204)

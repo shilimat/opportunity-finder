@@ -65,7 +65,9 @@ _YEARS = re.compile(
     rf"(?<![\w.,-])(?P<n>{_NUMBER})(?:\s*\(\d+\))?\s*(?P<plus>\+)?"
     rf"(?:\s*(?:-|–|to|bis|or)\s*{_NUMBER}\s*\+?)?[\s-]*(?:or more\s+)?(?:years?|yrs|jahren?)\b", re.I)
 _WORKED = re.compile(r"experience|erfahrung|\bexpertise\b", re.I)
-_AT_LEAST = re.compile(r"(?:at least|minimum(?: of)?|min\.?|mindestens|\byou\b.*(?:over|more than))\s*$", re.I)
+_AT_LEAST = re.compile(r"(?:at least|minimum(?: of)?|min\.?|mindestens)$", re.I)
+_MORE_THAN = re.compile(r"(?:over|more than)$", re.I)
+_YOU = re.compile(r"\byou\b", re.I)
 _ABOUT_THEM = re.compile(r"\b(?:we|our|its|company|spent|(?:over|within|in) the (?:past|last)|founded|retained)\b", re.I)
 _ABOUT_YOU = re.compile(r"\b(?:looking for|seeking|you|your|require\w*|need|candidates?|must)\b", re.I)
 _ROLE = re.compile(r"^\s+(?:in|as|with)\b", re.I)  # "3-5 years in sales"
@@ -122,15 +124,24 @@ def _degree(kind: str, title: str, description: str) -> Degree | None:
     return Degree(lowest.level, any(d.flexible for d in found if d.level == lowest.level))
 
 
+NEARBY = 300  # characters around a number that can say what it means
+
+
+def _is_minimum(before: str) -> bool:
+    """Do the words before a number make it a minimum? One pattern for all of this took seconds on odd texts."""
+    end = before.rstrip()[-20:]
+    return bool(_AT_LEAST.search(end) or (_MORE_THAN.search(end) and _YOU.search(before)))
+
+
 @lru_cache(maxsize=5000)
 def _years(description: str) -> int | None:
     found = []
     for clause in _clauses(description):
         here = []
         for m in _YEARS.finditer(clause):
-            before, after = clause[: m.start()], clause[m.end() :]
+            before, after = clause[max(0, m.start() - NEARBY) : m.start()], clause[m.end() : m.end() + NEARBY]
             part = before.rsplit(",", 1)[-1] + m[0] + after.split(",", 1)[0]
-            firm = m["plus"] or _AT_LEAST.search(before) or (not before.strip(" -*·") and _ROLE.match(after))
+            firm = m["plus"] or _is_minimum(before) or (not before.strip(" -*·") and _ROLE.match(after))
             wish = _SOFT.search(part) or re.search(r"experience preferred\W*$", clause, re.I)
             about_them = _ABOUT_THEM.search(before) and not _ABOUT_YOU.search(before)
             if (_WORKED.search(clause) or firm) and not (wish or about_them or _NOT_WORK.match(after)):

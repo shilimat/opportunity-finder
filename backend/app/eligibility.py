@@ -4,7 +4,7 @@ import re
 from functools import lru_cache
 from typing import Literal, NamedTuple
 
-from .countries import CAPITALS, covers, people_in, places_in
+from .countries import CAPITALS, covers, in_capital, names, people_in, places_in
 from .schemas import Opportunity
 
 # Companies whose own pages say they don't take people from a country, whatever their ads say.
@@ -167,7 +167,7 @@ def _check(title: str, kind: str, location: str, text: str, country: str, cities
         return _from_text(title, text, country, strict=False) or _listed_for(text, country) or unknown
 
     places = places_in(location)
-    here = covers(places, country) or CAPITALS[country] in location
+    here = covers(places, country) or in_capital(location, country)
     remote = "remote" in location.lower()
     if remote:
         # Country lists come from the site itself, so they beat anything in the text.
@@ -181,7 +181,7 @@ def _check(title: str, kind: str, location: str, text: str, country: str, cities
         if re.search("anywhere|worldwide|global", location, re.IGNORECASE):
             return Access("yes", "Remote from anywhere")
         return rule or unknown
-    if here or any(city.lower() in location.lower() for city in cities):
+    if here or any(names(location, city) for city in cities):
         return Access("yes", f"Based in {location}")
     if NO_VISA.search(text):
         return Access("no", f"In {location}, without visa support")
