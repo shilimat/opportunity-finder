@@ -44,6 +44,21 @@ STRICT = re.compile(
     r"|\b(?:students|applicants|candidates|professionals|people|individuals|women|youth|graduates|leaders) (?:[\w ]{0,25} )?from\b",
     re.IGNORECASE,
 )
+# Where applicants have to live, said without "must" or "only": "currently residing in the UK", "- Based in Paris".
+_LIVES = r"(?:residing|resident|living|based|located) in\b"
+LIVES = re.compile(
+    r"\bcurrently (?:residing|living) in\b"
+    r"|\b(?:candidates|applicants|people|professionals|individuals|speakers|contractors|freelancers)"
+    rf" (?:who are |who're )?(?:currently )?{_LIVES}"
+    rf"|^[^\w\s]+\s*(?:currently )?{_LIVES}|^(?:currently )?{_LIVES}[^.]{{0,40}}\.?$",
+    re.IGNORECASE,
+)
+# Such a sentence is no rule when it is about pay, a wish, or who is left out.
+NO_RULE = re.compile(
+    r"\bsalary|\bpay\b|\bcompensation|\brange\b|[$€£]|\bprefer|\bideal|\bif you\b|\bnotice\b|\bunable\b|\bcannot\b|n't\b"
+    r"|\banywhere\b|\bworldwide\b|\bglobal",
+    re.IGNORECASE,
+)
 NEGATED = re.compile(r"(?:\bnot\b|\bnon-|\boutside\b|\bexcept|\bexclud|\bother than\b|\boptional)[^.;]{0,30}$", re.IGNORECASE)
 NO_VISA = re.compile(
     r"(?:\bnot?\b|n't\b|unable|cannot|without)[^.\n]{0,50}(?:visa|sponsor|relocation)"
@@ -77,7 +92,7 @@ def extract(text: str) -> str:
         listing = max(listing - 1, 0)
         if re.search(r"(?:following|participating|eligible|listed)[\w ]* countries", line, re.IGNORECASE):
             listing = 4  # the names usually follow, one per line
-        if len(line) < 500 and (ANYONE.search(line) or (RULE.search(line) and (places or people_in(line)))):
+        if len(line) < 500 and (ANYONE.search(line) or ((RULE.search(line) or LIVES.search(line)) and (places or people_in(line)))):
             kept.append(line)
     return "\n".join(dict.fromkeys(kept))[:4000]
 
@@ -106,12 +121,14 @@ def _from_text(title: str, text: str, country: str, strict: bool) -> Access | No
             continue
         welcomes_all = ANYONE.search(line) is not None
         anyone = anyone or welcomes_all
-        if not RULE.search(line) or (strict and not STRICT.search(line)):
+        lives = LIVES.search(line) is not None and not NO_RULE.search(line)
+        firm = lives or STRICT.search(line) is not None
+        if not (lives or RULE.search(line)) or (strict and not firm):
             continue
         named = [p for p in (*places_in(line), *people_in(line)) if not _negated(line, p)]
         if covers(named, country):
             return Access("yes", f"Open to applicants from {_named([p for p in named if covers([p], country)])}")
-        if not welcomes_all and (STRICT.search(line) or people_in(line)):
+        if not welcomes_all and (firm or people_in(line)):
             others += named
         else:
             hosts += named  # may just be where it takes place
