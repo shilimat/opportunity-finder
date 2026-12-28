@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Brand } from './controls'
+import { Brand, PasswordField } from './controls'
 import { signIn, signUp } from './api'
 import { useTitle } from './hooks'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ const GOOGLE_PROBLEMS = {
   cancelled: 'Google sign-in was cancelled.',
   failed: "Google sign-in didn't work. Try again.",
   exists: 'That email already has an account. Sign in with your password.',
+  full: "This site isn't taking new accounts right now.",
   unavailable: "Google sign-in isn't set up yet.",
 }
 
@@ -23,7 +24,7 @@ function GoogleLogo() {
   )
 }
 
-export default function SignIn({ startNew, google, keepsData, picked, onDone }) {
+export default function SignIn({ startNew, google, open, keepsData, picked, onDone }) {
   const [isNew, setIsNew] = useState(startNew)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -65,37 +66,34 @@ export default function SignIn({ startNew, google, keepsData, picked, onDone }) 
       )}
       {keepsData && <p className="muted">Your current profile and saved opportunities will move into this account.</p>}
 
-      {google && (
+      {isNew && !open && <p className="muted">This site isn’t taking new accounts right now.</p>}
+      {google && (open || !isNew) && (
         <>
           <Button asChild variant="outline"><a href="/api/auth/google"><GoogleLogo />Continue with Google</a></Button>
           <p className="or muted small">or</p>
         </>
       )}
 
-      <form onSubmit={submit}>
+      {(open || !isNew) && <form onSubmit={submit}>
         <label>
           Email
           <Input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label>
-          Password
-          <Input
-            type="password"
-            autoComplete={isNew ? 'new-password' : 'current-password'}
-            required
-            minLength={isNew ? 8 : undefined}
-            maxLength={200}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            aria-describedby={isNew ? 'password-hint' : undefined}
-          />
-          {isNew && <span id="password-hint" className="muted small">At least 8 characters</span>}
-        </label>
+        <PasswordField
+          label="Password"
+          hint={isNew && 'At least 8 characters'}
+          autoComplete={isNew ? 'new-password' : 'current-password'}
+          required
+          minLength={isNew ? 8 : undefined}
+          maxLength={200}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
         {error && <p role="alert" className="error">{error}</p>}
         <Button disabled={busy}>
           {busy ? 'One moment…' : isNew ? 'Create account' : 'Sign in'}
         </Button>
-      </form>
+      </form>}
 
       {!isNew && (
         <div>

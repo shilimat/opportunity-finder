@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { changePassword } from './api'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordField } from './controls'
 
 export default function Account({ user, onUserChanged, onSignOut }) {
   const [current, setCurrent] = useState('')
@@ -41,15 +41,9 @@ export default function Account({ user, onUserChanged, onSignOut }) {
         <form className="account-form" onSubmit={submit}>
           <input type="email" autoComplete="username" value={user.email} readOnly hidden />
           {user.has_password && (
-            <label>
-              Current password
-              <Input type="password" autoComplete="current-password" required maxLength={200} value={current} onChange={(e) => setCurrent(e.target.value)} />
-            </label>
+            <PasswordField label="Current password" autoComplete="current-password" required maxLength={200} value={current} onChange={(e) => setCurrent(e.target.value)} />
           )}
-          <label>
-            New password
-            <Input type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={next} onChange={(e) => setNext(e.target.value)} />
-          </label>
+          <PasswordField label="New password" hint="At least 8 characters" autoComplete="new-password" required minLength={8} maxLength={200} value={next} onChange={(e) => setNext(e.target.value)} />
           {state.error && <p role="alert" className="error">{state.error}</p>}
           {state.done && <p role="status">Password saved.</p>}
           <Button disabled={state.busy}>Save password</Button>

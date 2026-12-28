@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import AfterValidator, BaseModel, Field
 
 from . import google
-from .accounts import SESSION_SECONDS, AccountError, Accounts
+from .accounts import SESSION_SECONDS, AccountError, Accounts, Full
 from .config import settings
 
 SESSION = "of_session"
@@ -51,6 +51,7 @@ class User(BaseModel):
 class Me(BaseModel):
     user: User | None
     google: bool  # set up on this server
+    open: bool  # taking new accounts
     keeps_data: bool  # the first account takes over what was collected before accounts existed
 
 
@@ -89,18 +90,28 @@ def _sign_in(response: Response, accounts: Accounts, user_id: int) -> None:
 
 @router.get("/me")
 def me(user: Annotated[User | None, Depends(optional_user)], accounts: AccountsDep) -> Me:
-    return Me(user=user, google=google.enabled(), keeps_data=accounts.empty() and settings.db_path.exists())
+    return Me(
+        user=user,
+        google=google.enabled(),
+        open=not accounts.full(),
+        keeps_data=accounts.empty() and settings.db_path.exists(),
+    )
+
+
+def _address(request: Request) -> str:
+    """The visitor's own address, also behind the web server in docker-compose.prod.yml."""
+    return request.client.host if request.client else ""
 
 
 @router.post("/sign-up", status_code=204)
-def sign_up(body: SignUp, response: Response, accounts: AccountsDep) -> None:
-    _sign_in(response, accounts, accounts.sign_up(body.email, body.password))
+def sign_up(body: SignUp, request: Request, response: Response, accounts: AccountsDep) -> None:
+    _sign_in(response, accounts, accounts.sign_up(body.email, body.password, _address(request)))
 
 
 @router.post("/sign-in", status_code=204)
-def sign_in(body: SignIn, response: Response, accounts: AccountsDep) -> None:
+def sign_in(body: SignIn, request: Request, response: Response, accounts: AccountsDep) -> None:
     try:
-        user_id = accounts.check(body.email, body.password)
+        user_id = accounts.check(body.email, body.password, _address(request))
     except AccountError as e:
         if e.status == 401 and google.enabled():
             raise AccountError(f"{e} If you joined with Google, use that button.", 401) from e
@@ -116,12 +127,7 @@ def sign_out(request: Request, response: Response, accounts: AccountsDep) -> Non
 
 @router.post("/password", status_code=204)
 def change_password(body: PasswordChange, user: UserDep, response: Response, accounts: AccountsDep) -> None:
-    try:
-        accounts.change_password(user.id, body.current, body.new)
-    except AccountError as e:
-        if e.status == 401:  # they are signed in, just mistaken
-            raise AccountError("Your current password is wrong.") from e
-        raise
+    accounts.change_password(user.id, body.current, body.new)
     _sign_in(response, accounts, user.id)
 
 
@@ -146,6 +152,8 @@ def google_finish(
         user_id = accounts.with_google(*found)
     except google.GoogleError:
         return _back("failed")
+    except Full:
+        return _back("full")
     except AccountError:
         return _back("exists")
     response = _back()
@@ -153,7 +161,7 @@ def google_finish(
     return response
 
 
-def _back(problem: Literal["", "cancelled", "failed", "exists", "unavailable"] = "") -> RedirectResponse:
+def _back(problem: Literal["", "cancelled", "failed", "exists", "full", "unavailable"] = "") -> RedirectResponse:
     query = f"?google={problem}" if problem else ""
     response = RedirectResponse(f"{settings.public_url.rstrip('/')}/{query}", 303)
     response.delete_cookie(PENDING, path="/")

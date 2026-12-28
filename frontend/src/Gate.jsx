@@ -14,7 +14,7 @@ const CONNECT_ATTEMPTS = 10
 export default function Gate() {
   const themeState = useTheme()
   const [page = '', detail] = useRoute()
-  const [me, setMe] = useState(null) // { user, google, keeps_data }
+  const [me, setMe] = useState(null) // { user, google, open, keeps_data }
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
@@ -79,6 +79,7 @@ export default function Gate() {
         key={page === 'sign-up'}
         startNew={page === 'sign-up' || (page !== 'sign-in' && me.keeps_data)}
         google={me.google}
+        open={me.open}
         keepsData={me.keeps_data}
         picked={page === 'listing' && String(picked?.id) !== detail ? {} : picked}
         onDone={async () => {

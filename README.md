@@ -112,7 +112,7 @@ an email and password or with Google. Each account has its own file, so
 profiles, sites and applications stay separate. The first account created takes over
 `finder.db`, the data from before accounts existed. Sessions last 30 days.
 
-Forgot a password? No email is sent. On the computer that runs the app, in `backend/`:
+Forgot a password? No email is sent. (Online, see [Putting it online](#putting-it-online).) On the computer that runs the app, in `backend/`:
 
 ```
 .venv\Scripts\python -m app.reset_password you@example.com
@@ -132,11 +132,49 @@ While the Google app is in testing mode, only the test users you list under **Au
 If someone signed up with a Gmail address and a password and later uses Google, Google takes over:
 the old password stops working, because sign-up doesn't check who owns an address.
 
-### Before putting it online
+## Putting it online
 
-This is still a development setup. You need HTTPS, `OF_PUBLIC_URL` set to the real address (and its
-callback added at Google), and a decision on who may sign up: every account's AI features and
-page reading are billed to your Claude credentials.
+You need a server with [Docker](https://docs.docker.com/engine/install/), and a domain name that points to it.
+Ports 80 and 443 must be open. On the server:
+
+1. Clone this repository, copy `.env.example` to `.env`, and set `OF_PUBLIC_URL` to your address, such as
+   `https://jobs.example.com`, with nothing after it. Add `ANTHROPIC_API_KEY` if you want the Claude features.
+2. Start it:
+
+   ```
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+
+3. Open your address and create your own account. The HTTPS certificate is fetched and renewed by itself.
+
+For Google sign-in, also add `https://jobs.example.com/api/auth/google/callback` to the OAuth client.
+
+These limits apply unless you change them in `.env` and run the command from step 2 again:
+
+| Setting | Limit | Unless set |
+| --- | --- | --- |
+| `OF_MAX_ACCOUNTS` | Accounts in total. Set it to the number you have now to stop new ones | 100 |
+| `OF_AI_DAILY_PER_PERSON` | Claude requests a day for one person | 20 |
+| `OF_AI_DAILY_TOTAL` | Claude requests a day for everyone together. You pay for these | 100 |
+
+Days are counted in UTC. Set a spending limit in the [Claude Console](https://platform.claude.com/) too.
+After 10 wrong passwords for an account, the network they came from has to wait 15 minutes. Other networks don't,
+so a stranger can't lock someone out, unless about 100 wrong tries arrive from many networks at once.
+
+- **Update:** `git pull`, then the command from step 2.
+- **Forgotten password:** `docker compose -f docker-compose.prod.yml exec backend python -m app.reset_password you@example.com`
+- **Back up:** stop the app with `docker compose -f docker-compose.prod.yml stop`, copy the data with
+  `docker compose -f docker-compose.prod.yml cp backend:/app/data ./backup`, then start it again as in step 2.
+
+Good to know:
+
+- Run one copy only. The sign-in limits are kept in memory and the data in files.
+- If you put a service such as Cloudflare in front, all visitors seem to come from that service's network and
+  share its limits. Set `trusted_proxies` and `trusted_proxies_strict` in `frontend/Caddyfile` first.
+- Docker may show visitors who use IPv6 as one address, so they can share limits too. Publishing only an
+  IPv4 (A) record for your domain avoids that.
+- Email addresses aren't confirmed, and people can't delete their own account yet.
+- Read the terms of the [sites the listings come from](#where-listings-come-from) before you publish them.
 
 ## Claude features
 

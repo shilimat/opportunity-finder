@@ -48,6 +48,26 @@ function Analysis({ state, onAnalyze }) {
   )
 }
 
+/** Listings arrive as plain lines. Bullets and short questions or labels get their shape back. */
+function Description({ text }) {
+  const blocks = []
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    if (line.startsWith('• ')) {
+      if (Array.isArray(blocks.at(-1))) blocks.at(-1).push(line.slice(2))
+      else blocks.push([line.slice(2)])
+    } else blocks.push(line)
+  }
+  return (
+    <div className="description">
+      {blocks.map((block, i) =>
+        Array.isArray(block) ? <ul key={i} className="points">{block.map((item, n) => <li key={n}>{item}</li>)}</ul>
+        : <p key={i} className={block.length < 80 && /[:?]$/.test(block) ? 'font-semibold' : undefined}>{block}</p>,
+      )}
+    </div>
+  )
+}
+
 /** Everything about one opportunity, on a page of its own. */
 export default function OpportunityPage({ match, back, profileState, onStage, onNotes, analysis, onAnalyze }) {
   const { opportunity: o, fit, checks, missing } = match
@@ -56,6 +76,21 @@ export default function OpportunityPage({ match, back, profileState, onStage, on
   const tracked = o.stage in STAGES
   const askApplied = opened && (o.stage === 'new' || o.stage === 'saved')
   const { profile, update } = profileState
+
+  const apply = (
+    <Button asChild>
+      <a href={o.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>
+        Apply on site
+        <ArrowUpRightIcon weight="bold" />
+      </a>
+    </Button>
+  )
+  const applied = askApplied && (
+    <p className="banner" role="status">
+      Did you apply?{' '}
+      <button type="button" className="link" onClick={() => onStage(o.id, 'applied')}>Yes, mark as applied</button>
+    </p>
+  )
 
   // Screen readers and the keyboard start at the title, like on any new page.
   useEffect(() => heading.current.focus({ preventScroll: true }), [])
@@ -76,12 +111,7 @@ export default function OpportunityPage({ match, back, profileState, onStage, on
           <Deadline iso={o.deadline} />
         </div>
         <div className="actions">
-          <Button asChild>
-            <a href={o.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>
-              Apply on site
-              <ArrowUpRightIcon weight="bold" />
-            </a>
-          </Button>
+          {apply}
           {tracked ? (
             <Picker label="Stage" value={o.stage} options={STAGES} onChange={(stage) => onStage(o.id, stage)} />
           ) : (
@@ -95,12 +125,7 @@ export default function OpportunityPage({ match, back, profileState, onStage, on
             </>
           )}
         </div>
-        {askApplied && (
-          <p className="banner" role="status">
-            Did you apply?{' '}
-            <button type="button" className="link" onClick={() => onStage(o.id, 'applied')}>Yes, mark as applied</button>
-          </p>
-        )}
+        {applied}
       </header>
 
       <section className="section">
@@ -141,10 +166,11 @@ export default function OpportunityPage({ match, back, profileState, onStage, on
       {o.description && (
         <section className="section">
           <h2>About</h2>
-          <p className="description">{o.description}</p>
+          <Description text={o.description} />
           <p className="muted small">
             Found on <a href={o.url} target="_blank" rel="noreferrer" className="link">{o.source}</a>
           </p>
+          {o.description.length > 1000 && <div className="actions">{apply}</div>}
         </section>
       )}
 

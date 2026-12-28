@@ -1,4 +1,7 @@
 import base64
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 from typing import TypeVar
 
@@ -34,7 +37,22 @@ class AIError(Exception):
     """A problem worth showing to the user."""
 
 
+# Who pays for requests made right now: one function counts a request, the other takes it back.
+_meter: ContextVar[tuple[Callable[[], None], Callable[[], None]] | None] = ContextVar("meter", default=None)
+
+
+@contextmanager
+def metered(use: Callable[[], None], give_back: Callable[[], None]) -> Iterator[None]:
+    before = _meter.set((use, give_back))
+    try:
+        yield
+    finally:
+        _meter.reset(before)
+
+
 def _ask(system: str, content: str | list, output: type[T]) -> T:
+    use, give_back = _meter.get() or (lambda: None, lambda: None)
+    use()  # raises when the limit is reached
     try:
         # Zero-arg client: uses ANTHROPIC_API_KEY or an `ant auth login` profile.
         with anthropic.Anthropic(timeout=300) as client:
@@ -50,10 +68,13 @@ def _ask(system: str, content: str | list, output: type[T]) -> T:
                 messages=[{"role": "user", "content": content}],
             )
     except anthropic.AuthenticationError as e:
+        give_back()
         raise AIError("Claude rejected the credentials. Check ANTHROPIC_API_KEY.") from e
     except anthropic.RateLimitError as e:
+        give_back()
         raise AIError("Claude is rate limited. Try again shortly.") from e
     except anthropic.APIStatusError as e:
+        give_back()
         raise AIError(f"Claude returned an error ({e.status_code}): {e.message}") from e
     except anthropic.APIConnectionError as e:
         raise AIError("Could not reach Claude.") from e
@@ -61,6 +82,7 @@ def _ask(system: str, content: str | list, output: type[T]) -> T:
         # The SDK raises a bare TypeError when it finds no credentials at all.
         if "authentication method" not in str(e):
             raise
+        give_back()
         raise AIError("This needs Claude credentials. The README explains how to add them.") from e
     except (ValidationError, ValueError) as e:
         raise AIError("Claude returned an unreadable answer. Try again.") from e

@@ -1,11 +1,10 @@
 """Reads listings from a link: feeds and known sites directly, other pages through Claude."""
 
-import ipaddress
 import json
 import logging
 import re
-import socket
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import date
 from html import unescape
@@ -18,14 +17,14 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import ValidationError
 
-from . import ai
+from . import ai, web
+from .accounts import AccountError
 from .countries import CODES
 from .eligibility import LISTED_FOR, NOT_STATED, extract
 from .matching import contains
 from .schemas import Kind, OpportunityIn, Source
+from .web import USER_AGENT, SourceError
 
-USER_AGENT = "opportunity-finder/0.1"
-MAX_BYTES = 5_000_000
 MAX_PAGE_TEXT = 200_000
 MAX_DESCRIPTION = 10_000
 KIND_WORDS = {
@@ -72,6 +71,7 @@ DEFAULT_SITES = [
     Site("Scholars4Dev", "https://www.scholars4dev.com/feed/", kind="scholarship"),
 ]
 HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search"
+MAIN_SKILLS = 6  # searched for one by one
 COUNTRY_SITES = {
     "Ethiopia": [
         Site("ReliefWeb Ethiopia", "https://reliefweb.int/jobs/rss.xml?advanced-search=(C87)", labelled=True),
@@ -93,10 +93,6 @@ CONTINENTS = {"africa", "america", "asia", "australia and oceania", "europe", "l
               "middle east and north africa", "south america", "north america"}  # fmt: skip
 
 
-class SourceError(Exception):
-    """A problem worth showing to the user."""
-
-
 @dataclass
 class Fetched:
     name: str
@@ -104,20 +100,8 @@ class Fetched:
     items: list[OpportunityIn]
 
 
-def _public_only(request: httpx.Request) -> None:
-    """Users choose the links, so keep them away from this computer and its network."""
-    try:
-        found = socket.getaddrinfo(request.url.host, None)
-    except UnicodeError as e:  # a name no address can have
-        raise SourceError("That link isn't a valid address.") from e
-    except OSError:
-        return  # the request itself will fail with a clearer error
-    if any(not ipaddress.ip_address(info[4][0].partition("%")[0]).is_global for info in found):
-        raise SourceError("That link points to a private address.")
-
-
 def _rules(client: httpx.Client, url: str) -> RobotFileParser:
-    robots = client.get(urljoin(url, "/robots.txt"))
+    robots = web.download(client, urljoin(url, "/robots.txt"))
     if robots.status_code >= 500:
         raise SourceError("The site is having problems. Try again later.")
     rules = RobotFileParser()
@@ -128,13 +112,11 @@ def _rules(client: httpx.Client, url: str) -> RobotFileParser:
 def _get(client: httpx.Client, url: str, rules: RobotFileParser | None = None) -> httpx.Response:
     if not (rules or _rules(client, url)).can_fetch(USER_AGENT, url):
         raise SourceError("This site doesn't allow automated reading of that page.")
-    response = client.get(url)
+    response = web.download(client, url)
     if response.status_code in (401, 403, 429):
         raise SourceError("This site blocks automated reading or needs a login.")
     if response.is_error:
         raise SourceError(f"The page didn't load ({response.status_code}).")
-    if len(response.content) > MAX_BYTES:
-        raise SourceError("That page is too large to read.")
     return response
 
 
@@ -307,7 +289,7 @@ def _pay(low, high, currency: str | None, period: str | None) -> str:
 def search_himalayas(client: httpx.Client, url: str, first: httpx.Response, skills: list[str]) -> Fetched:
     """The newest jobs open to a country, plus the newest for each of the user's main skills."""
     responses = [first, _get(client, f"{url}&page=2")]
-    responses += [_get(client, f"{url}&{urlencode({'q': skill})}") for skill in skills[:6]]
+    responses += [_get(client, f"{url}&{urlencode({'q': skill})}") for skill in skills[:MAIN_SKILLS]]
     items = {}
     try:
         for job in (job for r in responses for job in r.json()["jobs"]):
@@ -388,9 +370,7 @@ def _read_posts(client: httpx.Client, items: list[OpportunityIn], done: set[str]
 def fetch(url: str, skills: list[str] = [], done: set[str] = frozenset()) -> Fetched:
     site = _known.get(url)
     try:
-        with httpx.Client(
-            headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True, event_hooks={"request": [_public_only]}
-        ) as client:
+        with web.client() as client:
             response = _get(client, url)
             if site and site.kind != "job":
                 posts = parse_feed(response.content, url)
@@ -421,11 +401,13 @@ def fetch_all(sources: list[Source], skills: list[str], done: set[str]) -> list[
     def attempt(source: Source) -> Fetched | Exception:
         try:
             return fetch(source.url, skills, done)
-        except (SourceError, ai.AIError) as e:
+        except (SourceError, ai.AIError, AccountError) as e:
             return e
         except Exception:  # whatever one site sends, the others must still be read
             logging.getLogger(__name__).exception("Reading %s failed", source.url)
             return SourceError("Something on that site couldn't be read.")
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        return list(pool.map(attempt, sources))
+        # Each gets a copy of the context, which says whose AI limit to use.
+        jobs = [pool.submit(copy_context().run, attempt, source) for source in sources]
+        return [job.result() for job in jobs]

@@ -1,0 +1,47 @@
+# For a server that other people can reach. The README explains how to use it.
+name: opportunity-finder-prod
+
+services:
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OF_PUBLIC_URL: ${OF_PUBLIC_URL:?Set OF_PUBLIC_URL in .env to the address of your site}
+      OF_MAX_ACCOUNTS: ${OF_MAX_ACCOUNTS:-100}
+      OF_AI_DAILY_PER_PERSON: ${OF_AI_DAILY_PER_PERSON:-20}
+      OF_AI_DAILY_TOTAL: ${OF_AI_DAILY_TOTAL:-100}
+    volumes:
+      - data:/app/data
+    # No ports: only the web server below can reach it.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: ./frontend
+      target: prod
+    restart: unless-stopped
+    environment:
+      OF_PUBLIC_URL: ${OF_PUBLIC_URL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificates:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  data:
+  certificates:

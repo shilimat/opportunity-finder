@@ -1,0 +1,39 @@
+# The web server for docker-compose.prod.yml. It gets and renews the HTTPS certificate by itself.
+{$OF_PUBLIC_URL} {
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle /api/* {
+		header Cache-Control "no-store"
+		request_body {
+			max_size 11MB
+		}
+		reverse_proxy backend:8000 {
+			# The sign-in limits count by this address, so visitors must not be able to choose it.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# Their names change with their content.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

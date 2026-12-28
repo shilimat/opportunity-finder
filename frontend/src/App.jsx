@@ -42,15 +42,16 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
   const [catalog, setCatalog] = useState(null)
   const [matches, setMatches] = useState(null)
   const [analyses, setAnalyses] = useState({}) // id -> { busy, result, error }
-  const [checking, setChecking] = useState(false)
-  const checkedFor = useRef(null) // the country sites were last read for
+  const [checks, setChecks] = useState(0) // running now
+  const checking = checks > 0
+  const checkedFor = useRef({}) // the country and skills sites were last read for
 
   const reloadMatches = useCallback(() => getMatches().then(setMatches, fail), [])
   const profileState = useProfile(() => {
     setAnalyses({}) // written for the old profile
     reloadMatches()
   })
-  const { profile, preview, savedCountry, loadError, reload, refreshPreview } = profileState
+  const { profile, preview, saved, loadError, reload, refreshPreview } = profileState
   const listingsChanged = useCallback(() => {
     refreshPreview()
     return reloadMatches()
@@ -63,19 +64,24 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
     reloadMatches()
   }, [connected, reloadMatches])
 
+  // Wait for the save: that is what connects the sites for a country, and tells them the skills to look for.
+  const country = saved?.country
+  const skills = saved?.skills.map((s) => s.name).join()
+  const settled = saved?.onboarded && page === '' // not while they are still filling in skills
   useEffect(() => {
-    // Wait for the save: that is what connects the sites for a country.
-    if (savedCountry === null || checkedFor.current === savedCountry) return
-    checkedFor.current = savedCountry
-    // Free sites are read again when the last look was a while ago.
-    setChecking(true)
+    if (country === undefined) return
+    const last = checkedFor.current
+    if (last.country === country && (!settled || last.skills === skills)) return
+    checkedFor.current = { country, skills: settled ? skills : undefined }
+    // Free sites are read again when the last look was a while ago, or was for other skills.
+    setChecks((n) => n + 1)
     checkSources(true)
       .then(({ added, errors }) => {
         if (errors.length > 0) notify({ text: errors.join('. '), error: true })
         if (added > 0) return listingsChanged()
       }, fail)
-      .finally(() => setChecking(false))
-  }, [savedCountry, listingsChanged])
+      .finally(() => setChecks((n) => n - 1))
+  }, [country, skills, settled, listingsChanged])
 
   // The page you came from stays loaded behind an opportunity, with its filters and position.
   const isOpportunity = page === 'opportunity'
@@ -131,7 +137,7 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
   }
 
   async function check() {
-    setChecking(true)
+    setChecks((n) => n + 1)
     toast.dismiss()
     try {
       const { added, errors } = await checkSources()
@@ -143,7 +149,7 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
     } catch (e) {
       fail(e)
     } finally {
-      setChecking(false)
+      setChecks((n) => n - 1)
     }
   }
 
@@ -173,7 +179,7 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
     }
     if (!profile || !catalog || !matches) return <Loading />
     if (!profile.onboarded) {
-      return <Setup profileState={profileState} catalog={catalog} onSitesChanged={listingsChanged} />
+      return <Setup profileState={profileState} catalog={catalog} />
     }
     if (basePage === 'applications') return <Applications matches={matches} onStage={setStage} />
     if (basePage === 'settings') {
@@ -198,7 +204,7 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
         </main>
       )
     }
-    return <ForYou matches={matches} country={profile.country} incomplete={!profile.degree || profile.years === null} onStage={setStage} checking={checking} onCheck={check} />
+    return <ForYou matches={matches} profile={profile} onStage={setStage} checking={checking} onCheck={check} />
   }
 
   const ready = Boolean(profile?.onboarded && preview && matches && catalog)

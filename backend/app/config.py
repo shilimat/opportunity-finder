@@ -16,6 +16,14 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:5173"  # where people open the app
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Limits for a site other people can reach. 0 means no limit.
+    max_accounts: int = 0
+    ai_daily_per_person: int = 0
+    ai_daily_total: int = 0
+
+    @property
+    def online(self) -> bool:
+        return self.public_url.startswith("https://")
 
     @property
     def accounts_path(self) -> Path:

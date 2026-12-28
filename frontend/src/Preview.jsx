@@ -7,7 +7,7 @@ export default function Preview({ preview, profileState }) {
   const { strong, good, weak, top } = preview
   const rated = strong + good + weak > 0
   return (
-    <aside className="preview" aria-label="Live preview">
+    <aside className={`preview ${rated || status === 'error' ? '' : 'nothing-yet'}`} aria-label="Live preview">
       <h2>Your matches</h2>
       {rated ? (
         <dl>
@@ -28,7 +28,7 @@ export default function Preview({ preview, profileState }) {
           {top.why && <p className="muted">{top.why}</p>}
         </div>
       )}
-      <div className="save-state">
+      <div className={`save-state ${status === 'idle' ? 'idle' : ''}`}>
         <span role="status" className={status === 'error' ? 'error' : 'muted'}>
           {{ idle: 'Saves automatically', saving: 'Saving…', saved: 'Saved', error: "Couldn't save" }[status]}
         </span>

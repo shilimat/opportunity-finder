@@ -6,7 +6,7 @@ from itertools import count
 from pathlib import Path
 
 from .schemas import Opportunity, OpportunityIn, OpportunityUpdate, Profile, Source
-from .scraping import DEFAULT_SITES, Site, sites_for
+from .scraping import DEFAULT_SITES, HIMALAYAS_SEARCH, MAIN_SKILLS, Site, sites_for
 
 KEEP_DAYS = 45  # untouched listings older than this are probably filled
 COLUMNS = ("title", "organization", "kind", "location", "description", "deadline", "eligibility", "pay", "url", "source")
@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS profile (
     data TEXT NOT NULL
 );
 """
+
+
+def main_skills(profile: Profile) -> list[str]:
+    return [s.name for s in profile.skills[:MAIN_SKILLS]]
 
 
 class Store:
@@ -146,12 +150,14 @@ class Store:
         return Profile.model_validate_json(row["data"]) if row else Profile()
 
     def save_profile(self, profile: Profile) -> None:
-        before = self.profile().country
+        before = self.profile()
         with self._db() as db:
-            if profile.country != before:
-                for site in sites_for(before):
+            if profile.country != before.country:
+                for site in sites_for(before.country):
                     self._disconnect(db, site.name)
                 self._connect(db, sites_for(profile.country))
+            if main_skills(profile) != main_skills(before):  # this site is searched for them, so it's due again
+                db.execute("UPDATE sources SET checked = '' WHERE url LIKE ?", (f"{HIMALAYAS_SEARCH}%",))
             db.execute(
                 "INSERT INTO profile (id, data) VALUES (1, ?)"
                 " ON CONFLICT (id) DO UPDATE SET data = excluded.data",

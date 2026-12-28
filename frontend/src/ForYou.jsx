@@ -11,6 +11,8 @@ import { Deadline, Facts, Glyph, Meter, Tile } from './Pass'
 
 const PAGE_SIZE = 24
 const SOON_DAYS = 30
+const FEW = 10 // fewer matches than this gets a tip on finding more
+const list = (words) => [words.slice(0, -1).join(', '), words.at(-1)].filter(Boolean).join(' and ')
 
 function MatchCard({ match, country, onStage }) {
   const { opportunity: o, fit, why, missing } = match
@@ -42,12 +44,12 @@ function MatchCard({ match, country, onStage }) {
       <div className="pass-actions">
         <Hint text="Not for me">
           <Button type="button" variant="ghost" size="icon" aria-label={`Not for me: ${o.title}`} onClick={() => onStage(o.id, 'dismissed')}>
-            <EyeSlashIcon />
+            <EyeSlashIcon /><span aria-hidden="true">Not for me</span>
           </Button>
         </Hint>
         <Hint text="Save">
           <Button type="button" variant="ghost" size="icon" aria-label={`Save: ${o.title}`} onClick={() => onStage(o.id, 'saved')}>
-            <BookmarkSimpleIcon />
+            <BookmarkSimpleIcon /><span aria-hidden="true">Save</span>
           </Button>
         </Hint>
       </div>
@@ -68,7 +70,8 @@ function Quick({ on, onChange, Icon, count, text }) {
   )
 }
 
-export default function ForYou({ matches, country, incomplete, onStage, checking, onCheck }) {
+export default function ForYou({ matches, profile, onStage, checking, onCheck }) {
+  const { country } = profile
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [quick, setQuick] = useState([]) // strong, soon, open
@@ -77,6 +80,8 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
 
   const fresh = matches.filter((m) => m.opportunity.stage === 'new' && !m.excluded)
   const rated = fresh.some((m) => m.fit)
+  const { skills, interests, workplaces, cities } = profile
+  const compared = [skills, interests, workplaces, cities].some((answers) => answers.length > 0)
   const best = fresh.filter((m) => m.fit !== 'weak')
   const tests = {
     strong: (m) => m.fit === 'strong',
@@ -102,6 +107,10 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
   const found = ofKind(activeKind, filtered)
   const weak = found.filter((m) => m.fit === 'weak')
   const shown = showWeak ? found : found.filter((m) => m.fit !== 'weak')
+  const filtering = Boolean(query) || activeKind !== 'all' || quick.length > 0
+  const lacks = [
+    !country && 'country', !skills.length && 'skills', !profile.degree && 'degree', profile.years === null && 'years of experience',
+  ].filter(Boolean)
   const clear = () => { setQuery(''); setKind('all'); setQuick([]) }
 
   return (
@@ -109,7 +118,11 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
       <header>
         <div className="matches-top">
           <div>
-            <h1>{plural(best.length, rated ? 'match' : 'opportunity', rated ? 'matches' : 'opportunities')} for you</h1>
+            <h1>
+              {checking && best.length === 0 ? 'Looking for opportunities…'
+              : compared ? `${plural(best.length, 'match', 'matches')} for you`
+              : plural(best.length, 'opportunity', 'opportunities')}
+            </h1>
             <a href="#/settings/profile" className="link mt-1 inline-block">Adjust what you see</a>
           </div>
           <Button type="button" size="lg" onClick={onCheck} disabled={checking}>
@@ -119,16 +132,16 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
         </div>
         {rated && (
           <div role="group" aria-label="Quick filters" className="quick-row">
-            <Quick Icon={TargetIcon} count={count('strong')} text="Strong matches" on={quick.includes('strong')} onChange={flip('strong')} />
+            {compared && <Quick Icon={TargetIcon} count={count('strong')} text={count('strong') === 1 ? 'Strong match' : 'Strong matches'} on={quick.includes('strong')} onChange={flip('strong')} />}
             <Quick Icon={ClockCountdownIcon} count={count('soon')} text={`Closing in ${SOON_DAYS} days`} on={quick.includes('soon')} onChange={flip('soon')} />
             {country && <Quick Icon={GlobeHemisphereWestIcon} count={count('open')} text={`Open to ${country}`} on={quick.includes('open')} onChange={flip('open')} />}
           </div>
         )}
       </header>
 
-      {incomplete && (
+      {lacks.length > 0 && (
         <p className="banner">
-          <a href="#/settings/profile" className="link">Add your degree and years of experience</a> to see which listings you qualify for.
+          <a href="#/settings/profile" className="link">Add your {list(lacks)}</a> to see which listings {country ? 'fit you' : 'accept you and fit you'}.
         </p>
       )}
 
@@ -151,6 +164,16 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
         </div>
 
         <TabsContent value={activeKind} tabIndex={-1}>
+          {checking && best.length > 0 && <p role="status" className="muted mb-4">Still looking. More may show up in a moment.</p>}
+          {!checking && compared && !filtering && !showWeak && best.length < FEW && (
+            <p className="banner mt-0 mb-4">
+              {best.length === 0 ? 'Nothing fits well yet.' : 'Only a few fit well so far.'}{' '}
+              <a href="#/settings/profile" className="link">Add more skills or interests</a> to find more
+              {weak.length > 0 && (
+                <>, or <button type="button" className="link" onClick={() => setShowWeak(true)}>look through {plural(weak.length, 'weak match', 'weak matches')}</button></>
+              )}.
+            </p>
+          )}
           {shown.length > 0 && (
             <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {shown.slice(0, limit).map((m) => (
@@ -160,7 +183,7 @@ export default function ForYou({ matches, country, incomplete, onStage, checking
           )}
           {found.length === 0 && (
             <div className="empty">
-              {query || activeKind !== 'all' || quick.length > 0 ? (
+              {filtering ? (
                 <>
                   <Glyph Icon={MagnifyingGlassIcon} />
                   <h2>No results</h2>

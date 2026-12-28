@@ -3,10 +3,14 @@
 import time
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import scraping, store
+from app.config import settings
+from app.main import app
+from app.matching import score
 from app.requirements import years_for
-from app.schemas import Opportunity, OpportunityIn, Source
+from app.schemas import Opportunity, OpportunityIn, Profile, Source
 from app.store import Store
 
 
@@ -73,3 +77,48 @@ def test_repetitive_text_is_read_quickly():
     assert time.perf_counter() - start < 2
     assert years("You bring more than 4 years of experience.") == 4
     assert years("You have worked for over 6 years.") == 6
+
+
+def test_new_skills_make_the_country_search_due_again(db):
+    def due():
+        return {s.name for s in db.sources() if not s.checked}
+
+    def save(*names):
+        db.save_profile(Profile(country="Kenya", skills=[{"name": n} for n in names]))
+        found = due()
+        for site in db.sources():
+            db.mark_checked(site.id)
+        return found
+
+    db.add_source("Feed", "https://a.test/feed", "feed")
+    assert save() == {"Feed", "Himalayas for Kenya"}
+    assert save("Python") == {"Himalayas for Kenya"}
+    assert save("Python") == set()
+    assert save(*"abcdef") == {"Himalayas for Kenya"}
+    assert save(*"abcdefg") == set()  # only the first six are searched for
+
+
+def test_skills_added_during_a_search_are_searched_for_next(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "db_path", tmp_path / "f.db")
+    monkeypatch.setattr(store, "DEFAULT_SITES", [])
+    searched = []
+
+    def fetch(url, skills, done):
+        if not searched:  # they finish setup while the first search runs
+            c.put("/api/profile", json={"country": "Kenya", "skills": [{"name": "Python"}]})
+        searched.append(skills)
+        return scraping.parse_feed(feed("https://a.test/1"), url)
+
+    monkeypatch.setattr(scraping, "fetch", fetch)
+    with TestClient(app) as c:
+        c.post("/api/auth/sign-up", json={"email": "a@example.com", "password": "correct horse"})
+        c.put("/api/profile", json={"country": "Kenya"})
+        for _ in range(3):
+            c.post("/api/sources/check?automatic=true")
+    assert searched == [[], ["Python"]]
+
+
+def test_other_spellings_of_a_skill():
+    listing = Opportunity(id=1, title="Analyst", kind="job", url="https://e.com/1", source="t", description="Excel and SQL")
+    usual, other = (score(listing, Profile(skills=[{"name": n}])) for n in ("Excel", "Microsoft Excel"))
+    assert other.score == usual.score and other.missing == ["SQL"]

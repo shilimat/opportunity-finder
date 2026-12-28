@@ -10,7 +10,7 @@ import { getShowcase } from './api'
 import { Brand, Choice, Picker } from './controls'
 import { KINDS, STAGES } from './format'
 import { useTitle } from './hooks'
-import { clearPicked, setPicked } from './picked'
+import { clearPicked, getLooking, setLooking, setPicked } from './picked'
 import { Deadline, Glyph, Tile } from './Pass'
 
 const LOOKING_FOR = { scholarship: 'Scholarships', grant: 'Grants', job: 'Jobs', internship: 'Internships' }
@@ -48,8 +48,8 @@ function Listing({ listing: o, country }) {
 
 /** Current listings from the built-in sites, for the country and kinds the visitor picks. */
 function Demo() {
-  const [country, setCountry] = useState('Ethiopia')
-  const [kinds, setKinds] = useState(['scholarship', 'grant', 'job'])
+  const [country, setCountry] = useState(() => getLooking().country ?? 'Ethiopia')
+  const [kinds, setKinds] = useState(() => getLooking().kinds ?? ['scholarship', 'grant', 'job'])
   const [found, setFound] = useState(null) // { listings, countries, country }
   const [error, setError] = useState('')
 
@@ -70,7 +70,9 @@ function Demo() {
 
   function toggle(kind) {
     const next = Object.keys(LOOKING_FOR).filter((k) => (k === kind) !== kinds.includes(k))
-    if (next.length) setKinds(next) // at least one stays on
+    if (!next.length) return // at least one stays on
+    setKinds(next)
+    setLooking({ kinds: next })
   }
   const countries = found?.countries ?? [country]
 
@@ -79,7 +81,7 @@ function Demo() {
       <div className="demo-ask">
         <div className="flex items-center gap-3">
           <span>I live in</span>
-          <Picker label="Country" value={country} options={Object.fromEntries(countries.map((c) => [c, c]))} onChange={setCountry} />
+          <Picker label="Country" value={country} options={Object.fromEntries(countries.map((c) => [c, c]))} onChange={(next) => { setCountry(next); setLooking({ country: next }) }} />
         </div>
         <div role="group" aria-label="Looking for" className="flex flex-wrap gap-2">
           {Object.entries(LOOKING_FOR).map(([kind, name]) => (

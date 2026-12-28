@@ -67,7 +67,7 @@ export default function Sites({ onChanged }) {
   return (
     <section className="section">
       <h2>Sites to search</h2>
-      <p className="muted">These free sites are connected already. Add your own by pasting a link to its listings page or RSS feed.</p>
+      <p className="muted">These free sites are connected already. Add your own by pasting the link to its listings page.</p>
       <form className="add-site" onSubmit={add}>
         <Input
           ref={link}
@@ -90,7 +90,7 @@ export default function Sites({ onChanged }) {
             <li key={site.id}>
               <div>
                 <strong>{site.name}</strong>
-                <span className="muted">{site.url}</span>
+                <span className="muted site-link" title={site.url}>{site.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
               </div>
               <Badge variant="outline">{site.method === 'feed' ? 'Free' : 'Uses Claude'}</Badge>
               <Button

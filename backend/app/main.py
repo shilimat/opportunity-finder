@@ -1,5 +1,6 @@
 from collections import defaultdict
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from threading import Lock
 from typing import Annotated
@@ -10,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from . import ai, auth, matching, scraping, showcase
 from .accounts import AccountError, Accounts
-from .auth import UserDep, current_user
+from .auth import AccountsDep, UserDep, current_user
 from .catalog import INTERESTS, LANGUAGES, SKILLS
 from .config import settings
 from .countries import CODES
@@ -28,7 +29,7 @@ from .schemas import (
     Source,
     SourceIn,
 )
-from .store import Store
+from .store import Store, main_skills
 
 MAX_CV_BYTES = 10_000_000
 STALE_AFTER = timedelta(hours=6)
@@ -44,7 +45,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Opportunity Finder", lifespan=lifespan)
+# The API docs are for development, not for visitors.
+_no_docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.online else {}
+app = FastAPI(title="Opportunity Finder", lifespan=lifespan, **_no_docs)
 # Everything here needs a signed-in user. Only health, auth.py and showcase.py are open.
 api = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
@@ -83,6 +86,14 @@ def get_store(request: Request, user: UserDep) -> Store:
 StoreDep = Annotated[Store, Depends(get_store)]
 
 
+def get_meter(user: UserDep, accounts: AccountsDep) -> Callable[[], AbstractContextManager]:
+    """`with meter():` counts the AI requests made inside it towards this person's daily limit."""
+    return lambda: ai.metered(lambda: accounts.use_ai(user.id), lambda: accounts.return_ai(user.id))
+
+
+MeterDep = Annotated[Callable[[], AbstractContextManager], Depends(get_meter)]
+
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -106,7 +117,7 @@ def put_profile(profile: Profile, store: StoreDep) -> ProfileState:
 
 
 @api.post("/profile/from-cv")
-async def profile_from_cv(request: Request) -> CvSuggestions:
+async def profile_from_cv(request: Request, meter: MeterDep) -> CvSuggestions:
     """Takes the PDF as the raw request body. The file is not stored."""
     pdf = bytearray()
     async for chunk in request.stream():
@@ -115,7 +126,8 @@ async def profile_from_cv(request: Request) -> CvSuggestions:
             raise HTTPException(413, "That PDF is over 10 MB.")
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(400, "That doesn't look like a PDF.")
-    return await run_in_threadpool(ai.read_cv, bytes(pdf))
+    with meter():
+        return await run_in_threadpool(ai.read_cv, bytes(pdf))
 
 
 @api.get("/matches")
@@ -145,8 +157,9 @@ def update_opportunity(id: int, change: OpportunityUpdate, store: StoreDep) -> O
 
 
 @api.post("/opportunities/{id}/analyze")
-def analyze(opportunity: Annotated[Opportunity, Depends(find)], store: StoreDep) -> Analysis:
-    return ai.analyze(opportunity, store.profile())
+def analyze(opportunity: Annotated[Opportunity, Depends(find)], store: StoreDep, meter: MeterDep) -> Analysis:
+    with meter():
+        return ai.analyze(opportunity, store.profile())
 
 
 @api.get("/sources")
@@ -155,12 +168,13 @@ def sources(store: StoreDep) -> list[Source]:
 
 
 @api.post("/sources")
-def add_source(source: SourceIn, store: StoreDep) -> CheckResult:
+def add_source(source: SourceIn, store: StoreDep, meter: MeterDep) -> CheckResult:
     """Reads the link first, so only links that work are kept."""
     url = str(source.url)
     if any(s.url == url for s in store.sources()):
         raise HTTPException(409, "You've already added that link.")
-    result = scraping.fetch(url)
+    with meter():
+        result = scraping.fetch(url)
     name = store.add_source(result.name, url, result.method)
     return CheckResult(added=store.add([i.model_copy(update={"source": name}) for i in result.items]))
 
@@ -171,7 +185,7 @@ def delete_source(id: int, store: StoreDep) -> None:
 
 
 @api.post("/sources/check")
-def check_sources(store: StoreDep, user: UserDep, automatic: bool = False) -> CheckResult:
+def check_sources(store: StoreDep, user: UserDep, meter: MeterDep, automatic: bool = False) -> CheckResult:
     """Looks for new listings. Automatic checks only read free sites, a few times a day."""
     with _checking[user.id]:  # two open tabs shouldn't read every site twice
         due = store.sources()
@@ -179,13 +193,19 @@ def check_sources(store: StoreDep, user: UserDep, automatic: bool = False) -> Ch
             cutoff = (datetime.now(UTC) - STALE_AFTER).isoformat()
             due = [s for s in due if s.method == "feed" and s.checked < cutoff]
         total = CheckResult(added=0)
-        for source, result in zip(due, scraping.fetch_all(due, [s.name for s in store.profile().skills], store.read_posts())):
+        skills = main_skills(store.profile())
+        with meter():
+            results = scraping.fetch_all(due, skills, store.read_posts())
+        for source, result in zip(due, results):
             if isinstance(result, Exception):
                 total.errors.append(f"{source.name}: {result}")
                 continue
             items = [item.model_copy(update={"source": source.name}) for item in result.items]
             total.added += store.add(items)
-            store.mark_checked(source.id)
+            # New skills came in while this was reading, so it still has to be searched for them.
+            outdated = source.url.startswith(scraping.HIMALAYAS_SEARCH) and main_skills(store.profile()) != skills
+            if not outdated:
+                store.mark_checked(source.id)
         store.drop_old()
     return total
 

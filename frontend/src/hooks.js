@@ -44,7 +44,7 @@ export function useTitle(text) {
 export function useProfile(onSaved) {
   const [profile, setProfile] = useState(null)
   const [preview, setPreview] = useState(null)
-  const [savedCountry, setSavedCountry] = useState(null) // null until the server has answered
+  const [saved, setSaved] = useState(null) // the profile as the server has it, null until it has answered
   const [history, setHistory] = useState([])
   const [status, setStatus] = useState('idle') // idle, saving, saved, error
   const [loadError, setLoadError] = useState('')
@@ -79,7 +79,7 @@ export function useProfile(onSaved) {
           if (!current) return
           setProfile(state.profile)
           setPreview(state.preview)
-          setSavedCountry(state.profile.country)
+          setSaved(state.profile)
           return
         } catch (e) {
           if (i === CONNECT_ATTEMPTS) {
@@ -110,7 +110,7 @@ export function useProfile(onSaved) {
           const state = await putProfile(next)
           if (latest.current !== next) return
           setPreview(state.preview)
-          setSavedCountry(state.profile.country)
+          setSaved(state.profile)
           setStatus('saved')
           onSaved()
         } catch {
@@ -129,7 +129,7 @@ export function useProfile(onSaved) {
   return {
     profile,
     preview,
-    savedCountry,
+    saved,
     status,
     loadError,
     refreshPreview,

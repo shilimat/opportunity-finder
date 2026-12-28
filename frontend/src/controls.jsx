@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from 'react'
-import { CheckCircleIcon, CheckIcon, CompassIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { CaretDownIcon, CheckCircleIcon, CheckIcon, CompassIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -109,13 +109,15 @@ export function Brand() {
   )
 }
 
-/** Text box with suggestions. Unless onlyListed is set, anything typed can be added. */
+/** Text box with suggestions. With onlyListed, it opens the whole list. Otherwise anything typed can be added. */
 export function AddBox({ label, placeholder, options = [], taken, onAdd, onlyListed = false }) {
   const [text, setText] = useState('')
-  const [active, setActive] = useState(0)
+  const start = onlyListed ? -1 : 0 // nothing is chosen in the whole list, so Enter can't pick by accident
+  const [active, setActive] = useState(start)
   const [open, setOpen] = useState(false)
   const id = useId()
   const input = useRef(null)
+  const listbox = useRef(null)
 
   const typed = text.trim()
   const free = options.filter((o) => !taken.some((t) => same(t, o)))
@@ -124,15 +126,23 @@ export function AddBox({ label, placeholder, options = [], taken, onAdd, onlyLis
         .filter((o) => o.toLowerCase().includes(typed.toLowerCase()))
         .sort((a, b) => a.toLowerCase().indexOf(typed.toLowerCase()) - b.toLowerCase().indexOf(typed.toLowerCase()))
         .slice(0, 6)
-    : []
+    : onlyListed ? free : []
   const isNew = !onlyListed && typed && ![...found, ...taken].some((o) => same(o, typed))
   const choices = isNew ? [...found, typed] : found
   const showing = open && choices.length > 0
 
+  useEffect(() => {
+    if (showing && active >= 0) listbox.current.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [showing, active])
+  useEffect(() => {
+    // A long list would otherwise open below the edge of a small screen.
+    if (showing && onlyListed) listbox.current.scrollIntoView({ block: 'nearest' })
+  }, [showing, onlyListed])
+
   function add(value) {
     if (value && !taken.some((t) => same(t, value))) onAdd(value.slice(0, 80))
     setText('')
-    setActive(0)
+    setActive(start)
     input.current.focus()
   }
 
@@ -144,7 +154,7 @@ export function AddBox({ label, placeholder, options = [], taken, onAdd, onlyLis
     } else if (showing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
-      setActive((active + step + choices.length) % choices.length)
+      setActive(active < 0 && step < 0 ? choices.length - 1 : (active + step + choices.length) % choices.length)
     } else if (e.key === 'Escape') {
       setOpen(false)
     }
@@ -152,7 +162,7 @@ export function AddBox({ label, placeholder, options = [], taken, onAdd, onlyLis
 
   return (
     <div className="add-box">
-      <PlusIcon size={16} weight="bold" aria-hidden="true" />
+      {onlyListed ? <CaretDownIcon size={16} weight="bold" aria-hidden="true" /> : <PlusIcon size={16} weight="bold" aria-hidden="true" />}
       <Input
         ref={input}
         className="pl-9"
@@ -161,30 +171,31 @@ export function AddBox({ label, placeholder, options = [], taken, onAdd, onlyLis
         aria-expanded={showing}
         aria-controls={id}
         aria-autocomplete="list"
-        aria-activedescendant={showing ? `${id}-${active}` : undefined}
+        aria-activedescendant={showing && active >= 0 ? `${id}-${active}` : undefined}
         placeholder={placeholder}
         autoComplete="off"
         value={text}
         onKeyDown={onKeyDown}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onChange={(e) => {
           setText(e.target.value)
-          setActive(0)
+          setActive(e.target.value.trim() ? 0 : start)
           setOpen(true)
         }}
       />
       {showing && (
-        <ul id={id} role="listbox" aria-label={label}>
+        // Keep focus in the box, so the list isn't closed before a click or scroll lands.
+        <ul ref={listbox} id={id} role="listbox" aria-label={label} onMouseDown={(e) => e.preventDefault()}>
           {choices.map((choice, i) => (
             <li
               key={choice}
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === active}
-              // Keep focus in the box, so the list isn't closed before the click lands.
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setActive(i)}
+              // Not when the list merely scrolls under a mouse at rest: Enter would then pick that one.
+              onMouseMove={(e) => (e.movementX || e.movementY) && setActive(i)}
               onClick={() => add(choice)}
             >
               {isNew && i === choices.length - 1 ? `Add “${choice}”` : choice}
@@ -192,6 +203,24 @@ export function AddBox({ label, placeholder, options = [], taken, onAdd, onlyLis
           ))}
         </ul>
       )}
+    </div>
+  )
+}
+
+/** Lets people check what they typed. */
+export function PasswordField({ label, hint, ...props }) {
+  const [shown, setShown] = useState(false)
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="relative">
+        <Input {...props} id={id} className="pr-16" type={shown ? 'text' : 'password'} aria-describedby={hint ? `${id}-hint` : undefined} />
+        <button type="button" className="show-password" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>
+          {shown ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      {hint && <span id={`${id}-hint`} className="muted small">{hint}</span>}
     </div>
   )
 }

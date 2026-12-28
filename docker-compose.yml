@@ -1,7 +1,9 @@
 # Development setup: both services reload when you edit the code.
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: dev
     ports:
       - "127.0.0.1:8000:8000"
     env_file:
@@ -19,7 +21,9 @@ services:
       retries: 10
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: dev
     ports:
       - "127.0.0.1:5173:5173"
     environment:

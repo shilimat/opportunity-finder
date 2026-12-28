@@ -21,7 +21,7 @@ CASE_SENSITIVE = {"Go", "Excel", "Swift", "Rust", "Node"}
 
 LANGUAGE = re.compile(rf"(?<!\w)(?:{'|'.join(LANGUAGES)})(?!\w)")
 
-_skill_names = {name.lower(): name for name in SKILLS}
+_skill_names = {word.lower(): name for name, others in SKILLS.items() for word in (*others, name)}
 _interest_names = {name.lower(): name for name in INTERESTS}
 
 
@@ -44,9 +44,14 @@ def contains(text: str, term: str) -> bool:
     return count(text, term) > 0
 
 
+def known_as(skill: str) -> str:
+    """The usual name of a skill, whichever spelling someone typed."""
+    return _skill_names.get(skill.lower(), skill)
+
+
 @lru_cache(maxsize=100_000)
 def _skill_in(text: str, name: str) -> bool:
-    name = _skill_names.get(name.lower(), name)
+    name = known_as(name)
     return any(contains(text, term) for term in (name, *SKILLS.get(name, [])))
 
 
@@ -155,7 +160,7 @@ def score(o: Opportunity, profile: Profile, today: date | None = None) -> Match:
 
     if profile.skills:
         have = [s for s in profile.skills if _skill_in(text, s.name)]
-        owned = {s.name.lower() for s in profile.skills}
+        owned = {known_as(s.name).lower() for s in profile.skills}
         # Scholarships and contests rarely ask for skills, so only work can lack one.
         if is_work:
             missing = [name for name in skills_in(text) if name.lower() not in owned]
@@ -272,7 +277,7 @@ def rank(opportunities: list[Opportunity], profile: Profile) -> list[Match]:
 
 def suggest_skills(matches: list[Match], profile: Profile, limit: int = 6) -> list[str]:
     """Skills the listings ask for, favouring ones that appear next to skills you have."""
-    owned = {s.name.lower() for s in profile.skills}
+    owned = {known_as(s.name).lower() for s in profile.skills}
     counts: Counter[str] = Counter()
     for m in matches:
         found = skills_in(text_of(m.opportunity))
