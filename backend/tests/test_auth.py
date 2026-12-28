@@ -211,3 +211,84 @@ def test_wrong_password_mentions_google_only_when_it_is_set_up(tmp_path, monkeyp
         monkeypatch.setattr(settings, "google_client_secret", "secret")
         answer = c.post("/api/auth/sign-in", json=body)
         assert answer.status_code == 401 and "Google" in answer.json()["detail"]
+
+
+def delete(client, proof):
+    return client.post("/api/account/delete", json={"proof": proof})
+
+
+def test_deleting_an_account_removes_everything(client, tmp_path):
+    client.post("/api/auth/sign-up", json=OTHER)
+    client.put("/api/profile", json={"country": "Ghana"})
+    client.cookies.clear()
+    client.post("/api/auth/sign-up", json=ME)
+    client.put("/api/profile", json={"country": "Kenya"})
+    cookie, file = client.cookies["of_session"], tmp_path / "users" / "2.db"
+    assert file.exists()
+    assert delete(client, "wrong").status_code == 400
+    assert file.exists() and me(client)
+
+    assert delete(client, ME["password"]).status_code == 204
+    assert not file.exists()
+    assert "of_session" not in client.cookies
+    client.cookies.set("of_session", cookie)
+    assert client.get("/api/profile").status_code == 401
+    client.cookies.clear()
+    assert client.post("/api/auth/sign-in", json=ME).status_code == 401
+
+    # The same email starts from nothing, and other people keep theirs.
+    client.post("/api/auth/sign-up", json=ME)
+    assert me(client)["id"] == 3
+    assert client.get("/api/profile").json()["profile"]["country"] == ""
+    client.cookies.clear()
+    client.post("/api/auth/sign-in", json=OTHER)
+    assert client.get("/api/profile").json()["profile"]["country"] == "Ghana"
+
+
+def test_deleting_the_first_account_frees_nothing_for_the_next(client):
+    client.post("/api/auth/sign-up", json=ME)
+    client.put("/api/profile", json={"country": "Kenya"})
+    delete(client, ME["password"])
+    assert not settings.db_path.exists()
+    assert client.get("/api/auth/me").json()["keeps_data"] is False
+    client.post("/api/auth/sign-up", json=OTHER)
+    assert client.get("/api/profile").json()["profile"]["country"] == ""
+
+
+def test_google_accounts_confirm_deleting_with_their_email(client):
+    accounts_ = app.state.accounts
+    client.cookies.set("of_session", accounts_.start_session(accounts_.with_google("g1", "me@gmail.com", True)))
+    client.get("/api/profile")
+    assert delete(client, "").status_code == 400
+    assert delete(client, "other@gmail.com").status_code == 400
+    assert delete(client, " Me@Gmail.com ").status_code == 204
+    assert me(client) is None
+
+
+def test_guessing_the_password_to_delete_is_limited(client, monkeypatch):
+    monkeypatch.setattr(accounts, "MAX_FAILURES", 2)
+    client.post("/api/auth/sign-up", json=ME)
+    assert [delete(client, "wrong").status_code for _ in range(3)] == [400, 400, 429]
+
+
+def test_a_search_still_running_does_not_bring_the_account_back(client, monkeypatch):
+    def fetch_all(due, skills, posts):
+        assert delete(client, ME["password"]).status_code == 204
+        return []
+
+    client.post("/api/auth/sign-up", json=ME)
+    client.get("/api/profile")
+    monkeypatch.setattr(scraping, "fetch_all", fetch_all)
+    assert client.post("/api/sources/check").status_code == 401
+    assert not settings.db_path.exists()
+
+
+def test_data_that_cannot_be_removed_keeps_the_account(client, monkeypatch):
+    client.post("/api/auth/sign-up", json=ME)
+    client.get("/api/profile")
+    with monkeypatch.context() as m:
+        m.setattr("pathlib.Path.unlink", lambda *a, **k: (_ for _ in ()).throw(PermissionError()))
+        with pytest.raises(PermissionError):
+            delete(client, ME["password"])
+    assert me(client)
+    assert delete(client, ME["password"]).status_code == 204

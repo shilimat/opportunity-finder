@@ -151,19 +151,43 @@ class Accounts:
     def change_password(self, user_id: int, current: str, new: str) -> None:
         user = self._find("id", user_id)
         if user["password"]:
-            # Only this person's own tries count: they are signed in already.
-            own = Rule(("password", str(user_id)), MAX_FAILURES, WINDOW)
-            self._try(own)
-            if not _matches(current, user["password"]):
-                raise AccountError("Your current password is wrong.")
-            self._tries.forget(own)
+            self._confirm(user, current, "Your current password is wrong.")
         self.set_password(user_id, new)
+
+    def _confirm(self, user: sqlite3.Row, password: str, problem: str) -> None:
+        # Only this person's own tries count: they are signed in already.
+        own = Rule(("password", str(user["id"])), MAX_FAILURES, WINDOW)
+        self._try(own)
+        if not _matches(password, user["password"]):
+            raise AccountError(problem)
+        self._tries.forget(own)
 
     def set_password(self, user_id: int, new: str) -> None:
         """Also signs out everywhere, in case someone else knew the old one."""
         with self._db() as db:
             db.execute("UPDATE users SET password = ? WHERE id = ?", (hash_password(new) if new else "", user_id))
             db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    # Deleting an account
+
+    def exists(self, user_id: int) -> bool:
+        return self._find("id", user_id) is not None
+
+    def confirm_delete(self, user_id: int, proof: str) -> None:
+        """The proof is the password, or the email for people who only use Google."""
+        user = self._find("id", user_id)
+        if not user:
+            return  # deleted in another tab a moment ago
+        if user["password"]:
+            self._confirm(user, proof, "That password is wrong.")
+        elif proof.strip().lower() != user["email"]:
+            raise AccountError("That isn't the email of this account.")
+
+    def delete(self, user_id: int) -> None:
+        """Today's AI count stays until tomorrow, so deleting an account can't reset the site's daily limit."""
+        with self._db() as db:
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
     # Google
 

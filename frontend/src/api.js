@@ -48,6 +48,7 @@ export const signIn = (email, password) => request('POST', '/auth/sign-in', { em
 export const signUp = (email, password) => request('POST', '/auth/sign-up', { email, password })
 export const signOut = () => request('POST', '/auth/sign-out')
 export const changePassword = (current, next) => request('POST', '/auth/password', { current, new: next })
+export const deleteAccount = (proof) => request('POST', '/account/delete', { proof })
 export const getCatalog = () => request('GET', '/catalog')
 export const getProfile = () => request('GET', '/profile')
 export const putProfile = (profile, leaving = false) => request('PUT', '/profile', profile, leaving)

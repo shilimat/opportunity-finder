@@ -42,6 +42,10 @@ class Skill(BaseModel):
     level: Level = "good"
 
 
+class AccountDeletion(BaseModel):
+    proof: str = Field(max_length=254)  # the password, or the email without one
+
+
 class Weights(BaseModel):
     skills: Weight = "high"
     interests: Weight = "medium"

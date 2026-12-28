@@ -17,6 +17,7 @@ export default function Gate() {
   const [me, setMe] = useState(null) // { user, google, open, keeps_data }
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [deleted, setDeleted] = useState(false) // just now, so the landing page can say so
 
   const refresh = useCallback(() => getMe().then(setMe), [])
 
@@ -67,13 +68,18 @@ export default function Gate() {
           window.location.hash = ''
           await refresh()
         }}
+        onDeleted={async () => {
+          window.location.hash = ''
+          await refresh()
+          setDeleted(true)
+        }}
         themeState={themeState}
       />
     )
   }
   if (me) {
     // Google sends people back with ?google=problem. A link to a page inside the app asks to sign in first.
-    if (!page && !window.location.search.includes('google=')) return <Landing themeState={themeState} />
+    if (!page && !window.location.search.includes('google=')) return <Landing themeState={themeState} deleted={deleted} />
     return (
       <SignIn
         key={page === 'sign-up'}
@@ -86,6 +92,7 @@ export default function Gate() {
           const found = await getMe()
           // Changed quietly, so the landing page doesn't flash by.
           if (page === 'sign-in' || page === 'sign-up') window.history.replaceState(null, '', '#/')
+          setDeleted(false)
           setMe(found)
         }}
       />

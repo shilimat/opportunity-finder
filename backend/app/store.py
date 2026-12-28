@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from pathlib import Path
+from threading import RLock
 
 from .schemas import Opportunity, OpportunityIn, OpportunityUpdate, Profile, Source
 from .scraping import DEFAULT_SITES, HIMALAYAS_SEARCH, MAIN_SKILLS, Site, sites_for
@@ -42,9 +43,15 @@ def main_skills(profile: Profile) -> list[str]:
     return [s.name for s in profile.skills[:MAIN_SKILLS]]
 
 
+class Gone(Exception):
+    """The account was deleted while a request for it was still running."""
+
+
 class Store:
     def __init__(self, path: Path):
         self.path = path
+        self._gone = False
+        self._lock = RLock()  # so the file is never deleted, or made again, while something uses it
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(SCHEMA)
@@ -76,13 +83,21 @@ class Store:
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.path)
-        db.row_factory = sqlite3.Row
-        try:
-            with db:
-                yield db
-        finally:
-            db.close()
+        with self._lock:
+            if self._gone:
+                raise Gone
+            db = sqlite3.connect(self.path)
+            db.row_factory = sqlite3.Row
+            try:
+                with db:
+                    yield db
+            finally:
+                db.close()
+
+    def delete(self) -> None:
+        with self._lock:
+            self.path.unlink(missing_ok=True)
+            self._gone = True
 
     # Opportunities
 

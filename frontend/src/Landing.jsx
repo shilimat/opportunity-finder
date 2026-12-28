@@ -118,7 +118,7 @@ const STEPS = [
   [ChatCircleIcon, STAGES.interview, 'They want to talk'],
 ]
 
-export default function Landing({ themeState: [theme, toggleTheme] }) {
+export default function Landing({ themeState: [theme, toggleTheme], deleted }) {
   const dark = theme === 'dark'
   useTitle('')
   useEffect(clearPicked, []) // back here without signing in
@@ -135,6 +135,7 @@ export default function Landing({ themeState: [theme, toggleTheme] }) {
           </div>
         </div>
       </header>
+      {deleted && <p role="status" className="banner mx-auto max-w-fit">Your account and everything in it were deleted.</p>}
 
       <main>
         <div className="hero">

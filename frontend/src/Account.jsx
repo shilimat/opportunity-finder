@@ -1,9 +1,74 @@
 import { useState } from 'react'
-import { changePassword } from './api'
+import { changePassword, deleteAccount } from './api'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { PasswordField } from './controls'
 
-export default function Account({ user, onUserChanged, onSignOut }) {
+function DeleteAccount({ user, onDeleted }) {
+  const [open, setOpen] = useState(false)
+  const [proof, setProof] = useState('')
+  const [state, setState] = useState({}) // busy, error
+
+  function toggle(next) {
+    if (state.busy) return // too late to change their mind
+    setOpen(next)
+    setProof('')
+    setState({})
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    setState({ busy: true })
+    try {
+      await deleteAccount(proof)
+      await onDeleted()
+    } catch (error) {
+      setState({ error: error.message })
+    }
+  }
+  const field = { required: true, value: proof, onChange: (e) => setProof(e.target.value) }
+
+  return (
+    <section className="section">
+      <h2>Delete account</h2>
+      <p className="muted">Removes your profile, saved applications, notes and sites for good.</p>
+      <Dialog open={open} onOpenChange={toggle}>
+        <div className="actions">
+          <DialogTrigger asChild><Button type="button" variant="destructive">Delete my account</Button></DialogTrigger>
+        </div>
+        <DialogContent showCloseButton={false}>
+          <form className="grid gap-4" onSubmit={submit}>
+            <DialogHeader>
+              <DialogTitle>Delete your account?</DialogTitle>
+              <DialogDescription>
+                Your profile, saved applications, notes and sites will be gone. This can’t be undone.
+              </DialogDescription>
+            </DialogHeader>
+            {user.has_password ? (
+              <>
+                <input type="email" autoComplete="username" value={user.email} readOnly hidden />
+                <PasswordField label="Your password" autoComplete="current-password" maxLength={200} {...field} />
+              </>
+            ) : (
+              <label className="field">
+                <span>Type <strong>{user.email}</strong> to confirm</span>
+                <Input type="text" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={254} {...field} />
+              </label>
+            )}
+            {state.error && <p role="alert" className="error">{state.error}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={state.busy} onClick={() => toggle(false)}>Keep my account</Button>
+              <Button variant="destructive" disabled={state.busy || !proof}>{state.busy ? 'Deleting…' : 'Delete for good'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
+
+export default function Account({ user, onUserChanged, onSignOut, onDeleted }) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [state, setState] = useState({}) // busy, error, done
@@ -49,6 +114,7 @@ export default function Account({ user, onUserChanged, onSignOut }) {
           <Button disabled={state.busy}>Save password</Button>
         </form>
       </section>
+      <DeleteAccount user={user} onDeleted={onDeleted} />
     </>
   )
 }

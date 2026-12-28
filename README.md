@@ -118,6 +118,8 @@ Forgot a password? No email is sent. (Online, see [Putting it online](#putting-i
 .venv\Scripts\python -m app.reset_password you@example.com
 ```
 
+People can delete their account under Settings, Account. That removes their file and their sign-in for good.
+
 ### Turn on "Continue with Google"
 
 1. Open https://console.cloud.google.com/auth/overview, create a project and fill in the app name
@@ -173,7 +175,8 @@ Good to know:
   share its limits. Set `trusted_proxies` and `trusted_proxies_strict` in `frontend/Caddyfile` first.
 - Docker may show visitors who use IPv6 as one address, so they can share limits too. Publishing only an
   IPv4 (A) record for your domain avoids that.
-- Email addresses aren't confirmed, and people can't delete their own account yet.
+- Email addresses aren't confirmed.
+- When someone deletes their account, it stays in any backup you made earlier. Delete old backups from time to time.
 - Read the terms of the [sites the listings come from](#where-listings-come-from) before you publish them.
 
 ## Claude features

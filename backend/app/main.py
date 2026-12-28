@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from threading import Lock
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
@@ -16,6 +16,7 @@ from .catalog import INTERESTS, LANGUAGES, SKILLS
 from .config import settings
 from .countries import CODES
 from .schemas import (
+    AccountDeletion,
     Analysis,
     Catalog,
     CheckResult,
@@ -29,7 +30,7 @@ from .schemas import (
     Source,
     SourceIn,
 )
-from .store import Store, main_skills
+from .store import Gone, Store, main_skills
 
 MAX_CV_BYTES = 10_000_000
 STALE_AFTER = timedelta(hours=6)
@@ -72,11 +73,18 @@ def readable_error(request: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": str(error)}, status_code=502)
 
 
-def get_store(request: Request, user: UserDep) -> Store:
+@app.exception_handler(Gone)
+def account_gone(request: Request, error: Gone) -> JSONResponse:
+    return JSONResponse({"detail": "This account was deleted."}, status_code=401)
+
+
+def get_store(request: Request, user: UserDep, accounts: AccountsDep) -> Store:
     """Each account has its own file, so nobody can reach another person's data."""
     stores = request.app.state.stores
     with _opening:
         if user.id not in stores:
+            if not accounts.exists(user.id):  # deleted since this request signed in
+                raise Gone
             # The first account takes over the file from before accounts existed.
             path = settings.db_path if user.id == 1 else settings.db_path.parent / "users" / f"{user.id}.db"
             stores[user.id] = Store(path)
@@ -92,6 +100,20 @@ def get_meter(user: UserDep, accounts: AccountsDep) -> Callable[[], AbstractCont
 
 
 MeterDep = Annotated[Callable[[], AbstractContextManager], Depends(get_meter)]
+
+
+@api.post("/account/delete", status_code=204)
+def delete_account(
+    body: AccountDeletion, request: Request, response: Response, store: StoreDep, user: UserDep, accounts: AccountsDep
+) -> None:
+    """Removes the account and everything in it, for good."""
+    accounts.confirm_delete(user.id, body.proof)
+    with _opening:
+        # The data goes first: if that fails, the account is still there to try again.
+        store.delete()
+        accounts.delete(user.id)
+        request.app.state.stores.pop(user.id, None)
+    response.delete_cookie(auth.SESSION, path="/")
 
 
 @app.get("/api/health")

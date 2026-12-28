@@ -36,7 +36,7 @@ function Loading() {
   )
 }
 
-export default function App({ user, onUserChanged, onSignOut, themeState }) {
+export default function App({ user, onUserChanged, onSignOut, onDeleted, themeState }) {
   const [page = '', detail] = useRoute()
   const [theme, toggleTheme] = themeState
   const [catalog, setCatalog] = useState(null)
@@ -186,7 +186,7 @@ export default function App({ user, onUserChanged, onSignOut, themeState }) {
       return (
         <Settings
           tab={baseDetail}
-          account={{ user, onUserChanged, onSignOut: leave }}
+          account={{ user, onUserChanged, onSignOut: leave, onDeleted }}
           profileState={profileState}
           catalog={catalog}
           matches={matches}
