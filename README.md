@@ -31,7 +31,9 @@ Save what you like and move it from Saved to Applied to Interview, with your not
 ![The My applications page, with a stage for each listing](docs/screenshots/applications.png)
 
 <details>
-<summary>More screenshots: setup and dark mode</summary>
+<summary>More screenshots: sign-up, setup and dark mode</summary>
+
+![The sign-up page, asking for an email and a password](docs/screenshots/sign-up.png)
 
 ![The first setup step, asking what you are looking for](docs/screenshots/setup.png)
 

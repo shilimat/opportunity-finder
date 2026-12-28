@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CaretDownIcon, CheckCircleIcon, CheckIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { CaretDownIcon, CheckCircleIcon, CheckIcon, EyeIcon, EyeSlashIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -220,9 +220,9 @@ export function PasswordField({ label, hint, ...props }) {
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="relative">
-        <Input {...props} id={id} className="pr-16" type={shown ? 'text' : 'password'} aria-describedby={hint ? `${id}-hint` : undefined} />
+        <Input {...props} id={id} className="pr-10" type={shown ? 'text' : 'password'} aria-describedby={hint ? `${id}-hint` : undefined} />
         <button type="button" className="show-password" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>
-          {shown ? 'Hide' : 'Show'}
+          {shown ? <EyeSlashIcon size={20} aria-hidden="true" /> : <EyeIcon size={20} aria-hidden="true" />}
         </button>
       </div>
       {hint && <span id={`${id}-hint`} className="muted small">{hint}</span>}

@@ -77,11 +77,12 @@ export default function SignIn({ startNew, google, open, keepsData, picked, onDo
       {(open || !isNew) && <form onSubmit={submit}>
         <label>
           Email
-          <Input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input type="email" autoComplete="email" placeholder="you@example.com" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <PasswordField
           label="Password"
           hint={isNew && 'At least 8 characters'}
+          placeholder={isNew ? 'Create a password' : 'Enter your password'}
           autoComplete={isNew ? 'new-password' : 'current-password'}
           required
           minLength={isNew ? 8 : undefined}
